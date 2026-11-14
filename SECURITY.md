@@ -1,0 +1,85 @@
+# Security policy and OSI/X.800 review
+
+Reviewed: 14 November 2026. Scope: the owner's private macOS development stack. GitHub publication is on hold at the owner's request.
+
+## Assurance statement
+
+[ITU-T X.800](https://www.itu.int/rec/T-REC-X.800-199103-I/en) describes security services and mechanisms. The [ITU security handbook, section 4.1](https://www.itu.int/epublications/publication/itu-t-sec-manual-2024-09-security-in-telecommunications-and-information-technology-8th-edition) explains that it does not specify an implementation or provide a method for assessing product conformance.
+
+DAMMP therefore must not be described as “OSI certified” or unconditionally “X.800 compliant.” Its controls can be mapped to a limited, documented X.800 security profile. Encryption, authenticated backup provenance and non-repudiation are not provided. Availability is reviewed additionally; it is an explicit X.805 dimension rather than a sixth basic X.800 service.
+
+## Policy and threat model
+
+- The owner is the only administrator. Protect private files from other macOS accounts and deny LAN access to runtime services.
+- PHP projects and SQL dumps are selected by the owner and must be trusted. DAMMP does not isolate malicious PHP or other programs running as the same macOS user.
+- SQL imports must be confined by database privileges to a fresh sandbox, not merely by a text filter.
+- Restore must preserve active files and existing databases, verify backup checksums, and recover files into a fresh destination.
+- Manage owned children only, handle port conflicts and ordinary failures safely, and request graceful database shutdown.
+- Keep the original XAMPP installation and Home Inventory application outside the mutation scope.
+- Public hosting, multi-user security, regulatory assurance and evidentiary transaction processing are outside this profile.
+
+## Authentication
+
+Implemented: the logged-in macOS identity, OS-authenticated private database socket account, and generated-password phpMyAdmin cookie login. Empty passwords and root login in phpMyAdmin are disallowed.
+
+Imports use temporary password-authenticated accounts. Their private credential files are removed, and their accounts are dropped after success or ordinary failure. An abrupt crash can interrupt cleanup; residual accounts remain restricted to their import sandbox and need review after a crash.
+
+Limits: no additional app password/biometric gate protects the logged-in desktop session. Backups have no authenticated proof of origin.
+
+## Access control
+
+Implemented: loopback TCP bindings, PHP-FPM's private Unix socket, 0700 runtime directories and 0600 generated private files. Private directory checks reject symlinks/another owner's directory, and private writes use O_NOFOLLOW for the final component. Caddy's admin API and MariaDB local-infile are disabled. Services run without root privileges or a login agent.
+
+The selected SQL file now executes using a temporary account granted privileges on exactly its new database, not the manager's administrative connection. Binary client mode disables local client commands. The text filter is only an early guardrail; server privileges enforce cross-schema/global restrictions.
+
+Limits: trusted PHP runs as the owner and can access that owner's resources. A public webroot is not a filesystem sandbox; public symlinks must be reviewed. phpMyAdmin's administrator is intentionally privileged inside this private instance. The general application sandbox account needs further least-privilege refinement before untrusted applications can be considered.
+
+## Confidentiality
+
+Implemented: owner-only runtime/configuration files, public-directory routing, sensitive phpMyAdmin path denials and PHP upload-path denials. Passwords/SQL are absent from process arguments and manager event messages. The review observed 0700 runtime/config directories and a 0600 existing credential file.
+
+Limits: local HTTP/database traffic, backups and stored credentials are not encrypted by DAMMP. Credentials use private files, not Keychain. FileVault and off-device storage protection are not established by this review. Service logs can contain request details; revealing/copying passwords exposes them to the current session. Same-user compromise, privileged inspection and unprotected disk/backup theft are not covered.
+
+## Integrity
+
+Implemented: SHA256 backup manifests, checksum verification before restore, fresh sandbox/recovered-file destinations, destination-contained archive extraction and skipping archived links. Dependency versions are locked; locally generated app signatures are verified.
+
+Limits: unsigned SHA256 manifests detect corruption, not someone who can replace both the files and manifest. Local ad-hoc signing does not establish an independent publisher identity. Backup creation is not an atomic cross-database/filesystem snapshot; direct database writers must stay idle during a backup.
+
+## Non-repudiation
+
+Not supplied and outside this single-owner profile. Owner-editable event logs are operational evidence, not cryptographic proof of origin or delivery. There are no signed receipts, trusted timestamps, independent witness or immutable audit store. A stronger requirement needs a separately protected signing identity and audit design.
+
+## Availability, event detection and recovery
+
+Implemented: exclusive manager locking, child-owning guardians, port-conflict rejection, independent controls, rollback, graceful shutdown and tested restore/restart workflows. Backup ordinary failures now attempt to recover the exact previous PHP/Caddy states; recovery failures are reported explicitly.
+
+Limits: full disks, power loss, long shutdowns, large archive expansion, unbounded diagnostic logs and same-user termination remain risks. Status primarily reports owned-process liveness, not continuous application health. The local audit file is mutable and best-effort, not tamper-evident. Updates/advisory review remain manual.
+
+## Verification
+
+Close DAMMP first. Integration checks use its separate private stack and create test sandboxes/artifacts. Never commit the reference SQL:
+
+```sh
+cargo test --manifest-path manager/Cargo.toml --locked
+cargo run --manifest-path manager/Cargo.toml --locked -- security-test
+cargo run --manifest-path manager/Cargo.toml --locked -- control-test
+cargo run --manifest-path manager/Cargo.toml --locked -- crash-test
+cargo run --manifest-path manager/Cargo.toml --locked -- self-test /absolute/path/to/trusted-reference.sql
+```
+
+Security-test checks cross-schema writes, system-table reads and local client-shell commands are denied; temporary accounts are cleaned up; and a failed backup recovers prior service state. Unit tests reject symlinked private paths. The reference self-test checks HTTP boundaries, all 20 reference tables, complete schema/data restore fingerprints and restart.
+
+These are targeted local checks, not a comprehensive independent penetration test. Passing test evidence must be recorded separately from design claims.
+
+### Local verification result — version 0.5.1
+
+On the review date, four unit tests passed, including the symlink/private-file checks. Security-test passed actual loopback-listener inspection, cross-schema write denial, system-table read denial, local client-shell denial, temporary-account cleanup and failed-backup service recovery. Control-test and crash-test passed. The owner's 20-table reference import/restore retained the same complete schema/data fingerprint after restore and restart. HTTP checks also denied uppercase variants of sensitive .env and phpMyAdmin configuration paths. The tests used the separate DAMMP runtime and did not change XAMPP.
+
+These results establish the tested controls for the stated profile. They do not establish encryption, authenticated provenance, non-repudiation, or protection from a compromised owner account.
+
+## Publication and stronger-profile decisions
+
+Only source, lockfiles, bundle metadata, packaging/icon code and documentation may be published. Databases, SQL, credentials, runtime configuration, logs, backups, app bundles, outputs and scratch work stay excluded. A content/filename scan is useful but is not proof that source can never contain a secret.
+
+If protection against disk theft/local interception, authenticated backup provenance or non-repudiation is required, this profile is insufficient. Keychain-backed secret storage, authenticated encryption, transport protection where appropriate, key recovery and separately protected audit/signing infrastructure must be designed and tested. None is obtained merely by adding a compliance label.

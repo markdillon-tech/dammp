@@ -24,6 +24,11 @@ Status as of 14 November 2026. Checked items describe delivered work; unchecked 
 
 ## Follow-up
 
+- [x] Document the limited OSI/X.800 profile without claiming certification.
+- [x] Restrict SQL import execution to its new schema with temporary accounts and disabled client-shell commands.
+- [x] Attempt prior service-state recovery on ordinary backup failures.
+- [ ] Obtain owner review of encryption, backup provenance and non-repudiation exclusions before resuming publication.
+
 - [ ] Store generated secrets in macOS Keychain with a tested migration/rollback path.
 - [ ] Offer encrypted backups and test recovery on a second protected disk.
 - [ ] Generalize self-test beyond the owner's 20-table reference fixture.
@@ -31,7 +36,7 @@ Status as of 14 November 2026. Checked items describe delivered work; unchecked 
 - [ ] Test guardian shutdown across sleep, reboot, long transactions and power-loss recovery.
 - [ ] Show health/readiness separately from owned-process liveness during normal operation.
 - [ ] Rotate all diagnostic logs and add a controlled retention policy.
-- [ ] Improve backup failure recovery so paused service states can always be restored.
+- [ ] Extend backup recovery tests to abrupt crashes, disk-full events and service-resume failures.
 - [ ] Separate phpMyAdmin administrator privileges further from routine application access.
 - [ ] Investigate upstream maintenance notices in cross-platform accessibility dependencies.
 - [ ] Add independently verified update metadata and component-advisory links.

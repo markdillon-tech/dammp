@@ -79,13 +79,15 @@ The legacy runtime directory name is intentional: renaming the app to DAMMP did 
 
 ## Security and recovery boundaries
 
+See [SECURITY.md](SECURITY.md) for the X.800 security profile, verification commands and limits. DAMMP is not OSI certified and does not claim encryption, authenticated backup provenance or non-repudiation.
+
 The design applies authentication, access control, confidentiality, integrity and availability principles to a personal development environment; it is not a claim of formal OSI/X.800 certification.
 
 All listeners bind to loopback. Services run as the owner without root privileges, a login agent or a network control API. The manager holds an exclusive OS lock and guardians own the child processes. If the manager exits unexpectedly, its control pipes close and the guardians request graceful shutdown. Unknown PIDs are never adopted or terminated; occupied ports block startup.
 
 Directories are owner-only and generated configuration files are permission-restricted. SQL and passwords are not passed in command-line arguments. phpMyAdmin uses generated-password cookie authentication and rejects empty passwords. Credentials currently live in private files, not Keychain. Other code running as the same macOS user can access them and local services. HTTP on loopback is used without installing a certificate authority.
 
-Only trusted SQL dumps should be imported. A conservative statement filter is a guardrail, not a full SQL parser or a sandbox for hostile SQL. Backups are private but **not encrypted**. Keep a verified copy on another protected disk to cover disk failure.
+Only trusted SQL dumps should be imported. A conservative statement filter is an early guardrail. A temporary account restricted to the new schema enforces import privileges; local client commands and local-infile are disabled. Backups are private but **not encrypted**. Keep a verified copy on another protected disk to cover disk failure.
 
 Backups pause the web tier and use a transactional database dump. Avoid direct database writes during a backup. Restore verifies checksums, creates a new sandbox and extracts regular files into `recovered-sites/`; it does not overwrite an active site. Archived symlinks are skipped and may need to be recreated when adopting a restored Laravel site. The app does not alter APP_KEY or migrate application code.
 

@@ -31,7 +31,17 @@ pub fn stamp() -> u128 {
         .as_millis()
 }
 pub fn private_dir(p: &Path) -> Result<()> {
+    ensure!(
+        !p.is_symlink(),
+        "Private directories must not be symbolic links"
+    );
     fs::create_dir_all(p)?;
+    use std::os::unix::fs::MetadataExt;
+    let metadata = fs::symlink_metadata(p)?;
+    ensure!(
+        metadata.is_dir() && metadata.uid() == unsafe { libc::geteuid() },
+        "Private directory must be owned by the current user"
+    );
     fs::set_permissions(p, fs::Permissions::from_mode(0o700))?;
     Ok(())
 }
@@ -42,6 +52,7 @@ pub fn write_private(p: &Path, text: &str) -> Result<()> {
         .truncate(true)
         .write(true)
         .mode(0o600)
+        .custom_flags(libc::O_NOFOLLOW)
         .open(p)?;
     f.set_permissions(fs::Permissions::from_mode(0o600))?;
     f.write_all(text.as_bytes())?;
@@ -669,7 +680,7 @@ http://127.0.0.1:8742 {{
     pub fn import(&mut self, file: &Path) -> Result<String> {
         ensure!(self.db.running(), "Start the stack first");
         ensure!(file.is_file(), "SQL file not found");
-        // Prevent a dump selecting another schema, creating users or writing server files.
+        // Early user-facing guardrail; the schema-scoped account below enforces privileges.
         let text = fs::read_to_string(file)?;
         let upper = text.to_ascii_uppercase();
         for word in [
@@ -696,21 +707,45 @@ http://127.0.0.1:8742 {{
         self.sql(&format!(
             "CREATE DATABASE `{name}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
         ))?;
-        let status = self
-            .cli()
-            .arg(&name)
-            .stdin(Stdio::from(File::open(file)?))
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()?;
-        if !status.success() {
+        if let Err(error) = self.import_scoped(file, &name) {
             self.audit("SQL import failed; partial sandbox retained for inspection");
-            bail!("Import failed. Partial database {name} was retained; existing databases were not overwritten.");
+            return Err(error.context(format!("Import failed. Partial database {name} was retained; other databases were not selected as an import target.")));
         }
         self.settings.databases.push(name.clone());
         self.save()?;
         self.audit("SQL imported into new sandbox");
         Ok(name)
+    }
+    fn import_scoped(&self, file: &Path, name: &str) -> Result<()> {
+        Self::valid_db(name)?;
+        let nonce = hex_random()?;
+        let user = format!("dammp_import_{}", &nonce[..16]);
+        let password = hex_random()?;
+        let config = self.root.join(format!("config/import-{nonce}.cnf"));
+        let imported = (|| {
+            self.sql(&format!("CREATE USER '{user}'@'localhost' IDENTIFIED BY '{password}'; GRANT ALL PRIVILEGES ON `{name}`.* TO '{user}'@'localhost';"))?;
+            write_private(&config,&format!("[client]\nprotocol=socket\nsocket=\"{}/run/db.sock\"\nuser={user}\npassword={password}\n",self.root.display()))?;
+            let status = Command::new(format!("{DB}/mariadb"))
+                .arg(format!("--defaults-file={}", config.display()))
+                .args(["--binary-mode", "--local-infile=0", name])
+                .stdin(Stdio::from(File::open(file)?))
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()?;
+            ensure!(
+                status.success(),
+                "Schema-scoped SQL import was rejected or failed"
+            );
+            Ok(())
+        })();
+        let cleanup = self.sql(&format!("DROP USER IF EXISTS '{user}'@'localhost';"));
+        if config.exists() {
+            fs::remove_file(&config).context("Could not remove temporary import credentials")?;
+        }
+        cleanup.context(
+            "Temporary import account cleanup failed; restart MariaDB and review accounts",
+        )?;
+        imported
     }
     pub fn counts(&self, name: &str) -> Result<String> {
         Self::valid_db(name)?;
@@ -747,70 +782,85 @@ http://127.0.0.1:8742 {{
         private_dir(&folder)?;
         let web_was = self.web.running();
         let php_was = self.php.running();
-        self.web.stop()?;
-        self.php.stop()?;
-        let sql = folder.join("database.sql");
-        let file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&sql)?;
-        let status = Command::new(format!("{DB}/mariadb-dump"))
-            .arg(format!(
-                "--defaults-file={}",
-                self.root.join("config/client.cnf").display()
-            ))
-            .args([
-                "--single-transaction",
-                "--routines",
-                "--events",
-                "--triggers",
-                "--hex-blob",
-                name,
-            ])
-            .stdout(Stdio::from(file))
-            .stderr(Stdio::null())
-            .status()?;
-        ensure!(
-            status.success(),
-            "Database backup failed; incomplete backup has no manifest"
-        );
-        // A stopped web tier makes the optional file snapshot consistent with the SQL snapshot.
-        let site = self
-            .webroot()
-            .parent()
-            .context("Invalid web root")?
-            .to_path_buf();
-        let archive = folder.join("site.tar.gz");
-        let status = Command::new("/usr/bin/tar")
-            .args(["-czf"])
-            .arg(&archive)
-            .args([
-                "--exclude=./vendor",
-                "--exclude=./node_modules",
-                "--exclude=./.git",
-            ])
-            .arg("-C")
-            .arg(&site)
-            .arg(".")
-            .status()?;
-        fs::set_permissions(&archive, fs::Permissions::from_mode(0o600))?;
-        if php_was {
-            self.start_service(1)?;
+        let result: Result<()> = (|| {
+            self.web.stop()?;
+            self.php.stop()?;
+            let sql = folder.join("database.sql");
+            let file = OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .mode(0o600)
+                .open(&sql)?;
+            let status = Command::new(format!("{DB}/mariadb-dump"))
+                .arg(format!(
+                    "--defaults-file={}",
+                    self.root.join("config/client.cnf").display()
+                ))
+                .args([
+                    "--single-transaction",
+                    "--routines",
+                    "--events",
+                    "--triggers",
+                    "--hex-blob",
+                    name,
+                ])
+                .stdout(Stdio::from(file))
+                .stderr(Stdio::null())
+                .status()?;
+            ensure!(
+                status.success(),
+                "Database backup failed; incomplete backup has no manifest"
+            );
+            // A stopped web tier makes the optional file snapshot consistent with the SQL snapshot.
+            let site = self
+                .webroot()
+                .parent()
+                .context("Invalid web root")?
+                .to_path_buf();
+            let archive = folder.join("site.tar.gz");
+            let status = Command::new("/usr/bin/tar")
+                .args(["-czf"])
+                .arg(&archive)
+                .args([
+                    "--exclude=./vendor",
+                    "--exclude=./node_modules",
+                    "--exclude=./.git",
+                ])
+                .arg("-C")
+                .arg(&site)
+                .arg(".")
+                .status()?;
+            fs::set_permissions(&archive, fs::Permissions::from_mode(0o600))?;
+            ensure!(
+                status.success(),
+                "File archive failed; backup is incomplete"
+            );
+            let manifest = serde_json::json!({"format":1,"database":name,"database_sha256":hash(&sql)?,"site_sha256":hash(&archive)?,"source_webroot":self.webroot(),"created_ms":stamp(),"note":"Restore always creates a fresh sandbox. Site archive is recovered separately for review."});
+            write_private(
+                &folder.join("manifest.json"),
+                &serde_json::to_string_pretty(&manifest)?,
+            )?;
+            self.audit("Backup completed with SHA256 manifest");
+            Ok(())
+        })();
+        let resumed: Result<()> = (|| {
+            if php_was {
+                self.start_service(1)?;
+            }
+            if web_was {
+                self.start_service(2)?;
+            }
+            Ok(())
+        })();
+        if let Err(error) = resumed {
+            self.audit("Backup workflow could not restore the prior web-service state");
+            return Err(error.context(if result.is_ok() {
+                "Backup completed, but service recovery failed"
+            } else {
+                "Backup failed and service recovery also failed"
+            }));
         }
-        if web_was {
-            self.start_service(2)?;
-        }
-        ensure!(
-            status.success(),
-            "File archive failed; backup is incomplete"
-        );
-        let manifest = serde_json::json!({"format":1,"database":name,"database_sha256":hash(&sql)?,"site_sha256":hash(&archive)?,"source_webroot":self.webroot(),"created_ms":stamp(),"note":"Restore always creates a fresh sandbox. Site archive is recovered separately for review."});
-        write_private(
-            &folder.join("manifest.json"),
-            &serde_json::to_string_pretty(&manifest)?,
-        )?;
-        self.audit("Backup completed with SHA256 manifest");
+        result?;
         Ok(folder)
     }
     pub fn restore(&mut self, folder: &Path) -> Result<String> {
@@ -912,5 +962,19 @@ mod tests {
             hash(&p).unwrap(),
             "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
         );
+    }
+    #[test]
+    fn private_paths_reject_symlinks() {
+        let root = std::env::temp_dir().join(format!("dammp-links-{}", stamp()));
+        private_dir(&root).unwrap();
+        let original = root.join("original");
+        write_private(&original, "unchanged").unwrap();
+        let link = root.join("link");
+        std::os::unix::fs::symlink(&original, &link).unwrap();
+        assert!(write_private(&link, "overwrite").is_err());
+        assert_eq!(fs::read_to_string(&original).unwrap(), "unchanged");
+        let directory_link = root.join("directory-link");
+        std::os::unix::fs::symlink(&root, &directory_link).unwrap();
+        assert!(private_dir(&directory_link).is_err());
     }
 }

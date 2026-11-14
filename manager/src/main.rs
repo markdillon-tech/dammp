@@ -267,9 +267,11 @@ fn integration(stack: &mut Stack, path: &str) -> Result<()> {
     for (port, path, expected) in [
         (8741, "/", 200),
         (8741, "/.env", 404),
+        (8741, "/.ENV", 404),
         (8741, "/uploads/probe.php", 404),
         (8742, "/", 200),
         (8742, "/config.inc.php", 404),
+        (8742, "/CONFIG.INC.PHP", 404),
         (8742, "/setup/", 404),
     ] {
         let mut stream = TcpStream::connect(("127.0.0.1", port))?;
@@ -370,6 +372,97 @@ fn main() -> Result<()> {
         anyhow::bail!("Crash cleanup timed out");
     }
     let mut stack = Stack::new()?;
+    if args.get(1).is_some_and(|v| v == "security-test") {
+        stack.start()?;
+        let listeners = std::process::Command::new("/usr/sbin/lsof")
+            .args([
+                "-nP",
+                "-iTCP:3307",
+                "-iTCP:8741",
+                "-iTCP:8742",
+                "-sTCP:LISTEN",
+            ])
+            .output()?;
+        ensure!(
+            listeners.status.success(),
+            "Could not inspect runtime listeners"
+        );
+        let listeners = String::from_utf8_lossy(&listeners.stdout);
+        for port in [3307, 8741, 8742] {
+            ensure!(
+                listeners.contains(&format!("127.0.0.1:{port}")),
+                "Expected loopback listener missing"
+            );
+        }
+        for line in listeners.lines().skip(1) {
+            let address = line.split_whitespace().rev().nth(1).unwrap_or("");
+            ensure!(
+                address.starts_with("127.0.0.1:"),
+                "A selected runtime port has a non-loopback listener"
+            );
+        }
+        let victim = format!("sandbox_security_{}", core::stamp());
+        stack.sql(&format!("CREATE DATABASE `{victim}`; CREATE TABLE `{victim}`.sentinel(value INT); INSERT INTO `{victim}`.sentinel VALUES (7);"))?;
+        let baseline_users =
+            stack.sql("SELECT COUNT(*) FROM mysql.user WHERE User LIKE 'dammp_import_%';")?;
+        let fixture = stack
+            .root
+            .join(format!("run/security-import-{}.sql", core::stamp()));
+        core::write_private(
+            &fixture,
+            &format!("CREATE TABLE own_table(value INT); DELETE\nFROM `{victim}`.sentinel;"),
+        )?;
+        ensure!(
+            stack.import(&fixture).is_err(),
+            "Cross-schema SQL import was not denied"
+        );
+        ensure!(
+            stack
+                .sql(&format!("SELECT value FROM `{victim}`.sentinel;"))?
+                .trim()
+                == "7",
+            "Import modified another sandbox"
+        );
+        core::write_private(&fixture, "SELECT COUNT(*) FROM mysql.user;")?;
+        ensure!(
+            stack.import(&fixture).is_err(),
+            "SQL import accessed system-account data"
+        );
+        let marker = stack
+            .root
+            .join(format!("run/import-shell-marker-{}", core::stamp()));
+        core::write_private(
+            &fixture,
+            &format!("\\! /usr/bin/touch '{}'\n", marker.display()),
+        )?;
+        ensure!(
+            stack.import(&fixture).is_err(),
+            "SQL client command was not rejected"
+        );
+        ensure!(
+            !marker.exists(),
+            "SQL client executed a local shell command"
+        );
+        ensure!(
+            stack.sql("SELECT COUNT(*) FROM mysql.user WHERE User LIKE 'dammp_import_%';")?
+                == baseline_users,
+            "Temporary import user was not removed"
+        );
+        let before = stack.statuses();
+        ensure!(
+            stack
+                .backup(&format!("sandbox_missing_{}", core::stamp()))
+                .is_err(),
+            "Invalid backup unexpectedly succeeded"
+        );
+        ensure!(
+            stack.statuses() == before,
+            "Failed backup did not recover prior service state"
+        );
+        stack.stop()?;
+        println!("PASS: cross-schema denial, system-table denial, client-shell denial, temporary-user cleanup and failed-backup recovery");
+        return Ok(());
+    }
     if args.get(1).is_some_and(|v| v == "control-test") {
         for index in 0..3 {
             stack.start_service(index)?;

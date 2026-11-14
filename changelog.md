@@ -2,6 +2,16 @@
 
 All dates use Asia/Kuala_Lumpur. Versions describe local development milestones; they were not separate historical Git commits. The first Git import captures the current source.
 
+## 0.5.1 — 2026-11-14
+
+- Hold GitHub publication for an explicit X.800 security architecture review.
+- Add SECURITY.md with the local-owner threat model, control mapping and limits; no certification claim.
+- Execute imports with temporary schema-scoped accounts, binary client mode and local-infile disabled.
+- Clean up temporary import accounts/credential files after success or ordinary failure.
+- Attempt prior web-service recovery on all ordinary backup failures.
+- Reject symlinked private directories and final-component private-file symlinks.
+- Pass four unit tests and targeted security, service-control, crash-cleanup and reference restore tests. Record the evidence and remaining exclusions in SECURITY.md.
+
 ## 0.5.0 — 2026-11-14
 
 - Compact Databases into three action rows for import, backup and restore.
