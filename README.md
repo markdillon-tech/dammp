@@ -1,0 +1,106 @@
+# DAMMP
+
+A private, local development-stack manager for an Apple-silicon Mac. Built in Rust with a compact native desktop interface. PHP-FPM, MariaDB, Caddy and phpMyAdmin remain separate, independently maintained components.
+
+This repository contains source and documentation only. Databases, SQL exports, credentials, backups, application bundles and build output are excluded. DAMMP is intended for its owner's Mac, not public hosting or distribution.
+
+## What it does
+
+- Starts and stops PHP-FPM, MariaDB and Caddy individually, or together.
+- Shows installed component versions and owned-process status.
+- Serves a built-in PHP welcome page or a separate project's `public` directory, with Laravel front-controller routing.
+- Exposes a separately configured phpMyAdmin instance with cookie authentication.
+- Imports trusted SQL into fresh `sandbox_` databases.
+- Backs up a sandbox database and site files, including `.env`, with SHA256 manifests.
+- Restores into a fresh sandbox and a separate recovered-files directory.
+- Displays private diagnostic logs and checks Homebrew's cached catalog for updates.
+
+The compact Overview, Databases, Sites and Settings pages fit without page scrolling at the supported window size. Activity retains scrolling for actual log content. Native file and folder choosers are available for imports, restores and site selection.
+
+## Requirements
+
+- Apple-silicon macOS. The installed build is validated on the owner's macOS 26.7.1; earlier macOS versions have not been acceptance-tested.
+- Homebrew under `/opt/homebrew`.
+- Rust and Cargo for building; Xcode Command Line Tools for packaging the icon and app bundle.
+- No subscription or paid service is required.
+
+Install the components:
+
+```sh
+HOMEBREW_NO_INSTALL_CLEANUP=1 brew install rust php mariadb@11.8 caddy phpmyadmin
+```
+
+Homebrew may install or upgrade shared dependencies and initialize its default database directory as part of installation. DAMMP runs its own private database directory and does not use that default directory. Do not enable `brew services` for these components on DAMMP's behalf.
+
+Validated runtime versions for this release are PHP 8.5.12, MariaDB 11.8.9, Caddy 2.11.9 and phpMyAdmin 5.2.3. Actual installed versions are read by the app. The `mariadb@11.8` formula preserves the hosting-compatible series; check the exact patch before upgrading.
+
+## Build and run
+
+```sh
+cargo test --manifest-path manager/Cargo.toml --locked
+cargo run --manifest-path manager/Cargo.toml --locked
+```
+
+On first use, open Settings and select **Repair configuration** to initialize the private runtime. Start services from Overview. Existing installation data is retained when updating the app.
+
+Create the locally signed macOS bundle:
+
+```sh
+./scripts/package.sh
+```
+
+The bundle appears at `outputs/DAMMP.app`. To install it in your personal Applications folder, first close DAMMP, then run:
+
+```sh
+./scripts/package.sh --install
+```
+
+This uses ad-hoc local signing. The app is not notarized for distribution. Previous output/install bundles are moved to ignored `work/` recovery folders when replaced.
+
+## Use
+
+- **Overview:** compact service rows, versions, Start/Stop controls and browser shortcuts. Other services remain unchanged when one is stopped. Caddy needs PHP-FPM for PHP pages; phpMyAdmin additionally needs MariaDB.
+- **Databases:** choose a trusted `.sql` file, select a managed database for backup, or select a DAMMP backup folder for restore. Database actions require MariaDB.
+- **Sites:** choose a separate project's `public` folder. Stop PHP and Caddy before saving. A blank path uses the welcome page. `/Applications/XAMPP` paths are intentionally excluded.
+- **Activity:** select a service log. Logs can contain request details.
+- **Settings:** inspect/refresh versions, check the cached update catalog, reveal/copy the existing local administrator password, open data storage or repair configuration while stopped.
+
+The sidebar button collapses or expands navigation. Closing the app requests graceful service shutdown. Nothing starts automatically at login.
+
+## Local addresses and storage
+
+- Website: `http://127.0.0.1:8741`
+- phpMyAdmin: `http://127.0.0.1:8742`
+- MariaDB: `127.0.0.1:3307`
+- PHP-FPM: private Unix socket
+- Runtime: `~/Library/Application Support/Dillon Local Stack`
+
+The legacy runtime directory name is intentional: renaming the app to DAMMP did not move databases or credentials. The original XAMPP installation is separate and remains untouched. Home Inventory application migration is outside this project's completed scope.
+
+## Security and recovery boundaries
+
+The design applies authentication, access control, confidentiality, integrity and availability principles to a personal development environment; it is not a claim of formal OSI/X.800 certification.
+
+All listeners bind to loopback. Services run as the owner without root privileges, a login agent or a network control API. The manager holds an exclusive OS lock and guardians own the child processes. If the manager exits unexpectedly, its control pipes close and the guardians request graceful shutdown. Unknown PIDs are never adopted or terminated; occupied ports block startup.
+
+Directories are owner-only and generated configuration files are permission-restricted. SQL and passwords are not passed in command-line arguments. phpMyAdmin uses generated-password cookie authentication and rejects empty passwords. Credentials currently live in private files, not Keychain. Other code running as the same macOS user can access them and local services. HTTP on loopback is used without installing a certificate authority.
+
+Only trusted SQL dumps should be imported. A conservative statement filter is a guardrail, not a full SQL parser or a sandbox for hostile SQL. Backups are private but **not encrypted**. Keep a verified copy on another protected disk to cover disk failure.
+
+Backups pause the web tier and use a transactional database dump. Avoid direct database writes during a backup. Restore verifies checksums, creates a new sandbox and extracts regular files into `recovered-sites/`; it does not overwrite an active site. Archived symlinks are skipped and may need to be recreated when adopting a restored Laravel site. The app does not alter APP_KEY or migrate application code.
+
+## Validation
+
+Unit tests cover loopback/port restrictions, managed database-name boundaries and private-file integrity. The desktop interface has been tested manually on the owner's Mac.
+
+Additional integration commands require installed components and exclusive access to the new private stack. Close DAMMP first:
+
+```sh
+cargo run --manifest-path manager/Cargo.toml --locked -- control-test
+cargo run --manifest-path manager/Cargo.toml --locked -- crash-test
+cargo run --manifest-path manager/Cargo.toml --locked -- self-test /absolute/path/to/trusted.sql
+```
+
+`control-test` verifies independent and mixed service states, repeat actions, occupied-port handling and rollback. `crash-test` deliberately terminates its own test manager and checks guardian cleanup. `self-test` creates new sandboxes, imports the owner's reference dump, checks all 20 expected tables, compares complete schema/data dump fingerprints after restore, checks HTTP boundaries and verifies restart. It is a reference-fixture test, not a general validator for arbitrary schemas; the SQL fixture is never committed.
+
+See [tasks.md](tasks.md) for remaining work and [changelog.md](changelog.md) for the release history.

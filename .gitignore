@@ -1,0 +1,27 @@
+# Local deliverables, original data, and scratch work never belong in Git.
+/outputs/
+/work/
+**/target/
+**/.DS_Store
+*.app/
+*.dmg
+*.icns
+*.sql
+*.sql.gz
+*.sqlite*
+*.db
+*.log
+*.tar
+*.tar.gz
+*.zip
+.env
+.env.*
+!.env.example
+credentials.json
+client.cnf
+backups/
+data/
+logs/
+recovered-sites/
+
+# Cargo.lock is deliberately tracked for reproducible application builds.

@@ -1,0 +1,60 @@
+# Changelog
+
+All dates use Asia/Kuala_Lumpur. Versions describe local development milestones; they were not separate historical Git commits. The first Git import captures the current source.
+
+## 0.5.0 — 2026-11-14
+
+- Compact Databases into three action rows for import, backup and restore.
+- Compact Sites into one public-folder form.
+- Place component versions and database access side by side in Settings.
+- Remove unnecessary page scrolling from Overview, Databases, Sites and Settings; retain scrolling for log content.
+- Preserve installed version labels when checking available updates.
+- Remove the owner-specific default SQL filename from the interface.
+- Add README, task list, changelog, source-only Git exclusions and packaging instructions.
+
+## 0.4.2 — 2026-11-14
+
+- Replace tall Overview cards with a compact service-control grid.
+- Keep versions, status, connections and individual controls visible together.
+- Place website and phpMyAdmin shortcuts directly below the service rows.
+- Remove the Overview scrollbar and reduce the default window size.
+
+## 0.4.1 — 2026-11-14
+
+- Rename Dillon Local Stack to DAMMP in the application, window, sidebar and welcome page.
+- Preserve the original runtime directory and all existing data.
+- Retain the previous app bundle as a recovery copy.
+
+## 0.4.0 — 2026-11-14
+
+- Add independent PHP-FPM, MariaDB and Caddy start/stop controls.
+- Add dependency notices and retain whole-stack controls for mixed running states.
+- Preserve preexisting running services when a later start fails.
+- Preserve the web tier's selected service state after a successful backup.
+- Test independent starts/stops, repeated actions, conflicts and rollback.
+
+## 0.3.1 — 2026-11-14
+
+- Reduce typography, padding and default window dimensions.
+- Make the sidebar button functional.
+- Show installed PHP, MariaDB, Caddy and phpMyAdmin versions directly on Overview.
+
+## 0.3.0 — 2026-11-14
+
+- Introduce dark slate styling, mint accents, native typography and sidebar navigation.
+- Add native file/folder choosers and accessibility support.
+- Organize services, databases, sites, logs and settings into separate workspaces.
+
+## 0.2.0 — 2026-11-14
+
+- Deliver the initial desktop stack manager and locally signed app bundle.
+- Integrate PHP-FPM, MariaDB 11.8.9, Caddy and phpMyAdmin with private configuration.
+- Add service guardians, exclusive manager locking and graceful shutdown.
+- Add trusted-SQL import, database/site backup, checksummed restore, logs and component checks.
+- Validate the reference SQL, complete schema/data restore fingerprints, HTTP boundaries, restart and crash cleanup.
+
+## 0.1.0 — 2026-11-14
+
+- Build a minimal Rust control prototype with a harmless test child.
+- Test lifecycle, port restrictions and duplicate starts.
+- Preserve a private project-file baseline before any stack migration.

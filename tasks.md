@@ -1,0 +1,45 @@
+# DAMMP tasks
+
+Status as of 14 November 2026. Checked items describe delivered work; unchecked items are follow-up work, not promises of current functionality.
+
+## Delivered
+
+- [x] Inspect the legacy stack without changing it and plan a parallel runtime.
+- [x] Build a native ARM64 Rust desktop application with local signing.
+- [x] Install independent PHP-FPM, MariaDB 11.8, Caddy and phpMyAdmin components.
+- [x] Use private configuration/data directories and loopback-only bindings.
+- [x] Implement independent and whole-stack start/stop/status controls.
+- [x] Handle port conflicts, repeated actions, rollback and guardian cleanup.
+- [x] Add Laravel public-directory routing and exclude legacy XAMPP paths.
+- [x] Provide cookie-authenticated phpMyAdmin and private administrator credentials.
+- [x] Implement trusted-SQL import into fresh sandboxes.
+- [x] Implement database/site backups, checksum verification and separate restore destinations.
+- [x] Validate the reference SQL dump with schema/data fingerprints and restart/restore checks.
+- [x] Add local logs, component-version display and cached update checks.
+- [x] Rename the app DAMMP and retain existing runtime storage.
+- [x] Compact Overview and add working sidebar collapse/expand.
+- [x] Compact Databases, Sites and Settings with native file/folder choosers.
+- [x] Keep update reports separate from installed component versions.
+- [x] Add source-only Git exclusions, documentation and reproducible packaging.
+
+## Follow-up
+
+- [ ] Store generated secrets in macOS Keychain with a tested migration/rollback path.
+- [ ] Offer encrypted backups and test recovery on a second protected disk.
+- [ ] Generalize self-test beyond the owner's 20-table reference fixture.
+- [ ] Persist automated UI regression checks for default/minimum window sizes and revealed-password states.
+- [ ] Test guardian shutdown across sleep, reboot, long transactions and power-loss recovery.
+- [ ] Show health/readiness separately from owned-process liveness during normal operation.
+- [ ] Rotate all diagnostic logs and add a controlled retention policy.
+- [ ] Improve backup failure recovery so paused service states can always be restored.
+- [ ] Separate phpMyAdmin administrator privileges further from routine application access.
+- [ ] Investigate upstream maintenance notices in cross-platform accessibility dependencies.
+- [ ] Add independently verified update metadata and component-advisory links.
+- [ ] Test minimum macOS support before claiming compatibility below the validated host.
+- [ ] Support multiple named sites without touching legacy XAMPP projects.
+
+## Explicitly outside current scope
+
+- Home Inventory application changes, dependency remediation or migration.
+- Deleting, upgrading, retiring or modifying the original XAMPP installation.
+- Public network hosting, redistribution, subscriptions or paid services.
