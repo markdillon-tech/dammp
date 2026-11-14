@@ -4,6 +4,8 @@ All dates use Asia/Kuala_Lumpur. Versions describe local development milestones;
 
 ## 0.5.1 — 2026-11-14
 
+- Record owner acceptance of the documented security limits for private, local-only use and authorization to publish source/documentation with sensitive runtime data excluded.
+
 - Hold GitHub publication for an explicit X.800 security architecture review.
 - Add SECURITY.md with the local-owner threat model, control mapping and limits; no certification claim.
 - Execute imports with temporary schema-scoped accounts, binary client mode and local-infile disabled.

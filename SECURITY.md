@@ -1,6 +1,6 @@
 # Security policy and OSI/X.800 review
 
-Reviewed: 14 November 2026. Scope: the owner's private macOS development stack. GitHub publication is on hold at the owner's request.
+Reviewed: 14 November 2026. Scope: the owner's private macOS development stack. On that date the owner accepted the documented limits for private, local-only use and authorized publication of source and documentation to the specified GitHub repository. Credentials, databases and backups remain excluded.
 
 ## Assurance statement
 

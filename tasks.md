@@ -27,7 +27,7 @@ Status as of 14 November 2026. Checked items describe delivered work; unchecked 
 - [x] Document the limited OSI/X.800 profile without claiming certification.
 - [x] Restrict SQL import execution to its new schema with temporary accounts and disabled client-shell commands.
 - [x] Attempt prior service-state recovery on ordinary backup failures.
-- [ ] Obtain owner review of encryption, backup provenance and non-repudiation exclusions before resuming publication.
+- [x] Obtain owner acceptance of encryption, backup provenance and non-repudiation exclusions for private, local-only use (14 November 2026).
 
 - [ ] Store generated secrets in macOS Keychain with a tested migration/rollback path.
 - [ ] Offer encrypted backups and test recovery on a second protected disk.
