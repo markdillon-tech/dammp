@@ -1,4 +1,5 @@
 mod core;
+mod health;
 mod ui;
 use anyhow::{ensure, Result};
 use core::Stack;
@@ -30,6 +31,7 @@ enum Action {
 #[derive(Default)]
 struct Snapshot {
     status: [bool; 3],
+    health: [health::Health; 3],
     databases: Vec<String>,
     root: String,
     message: String,
@@ -64,7 +66,7 @@ impl Desktop {
         thread::spawn(move || {
             let mut stack = stack;
             loop {
-                let action = work.recv_timeout(Duration::from_secs(1));
+                let action = work.recv_timeout(Duration::from_secs(2));
                 let mut quit = false;
                 let mut done = false;
                 let mut message = String::new();
@@ -169,6 +171,7 @@ impl Desktop {
                 }
                 let state = Snapshot {
                     status: stack.statuses(),
+                    health: stack.health(),
                     databases: stack.settings.databases.clone(),
                     root: stack.root.display().to_string(),
                     message,
@@ -208,6 +211,35 @@ impl Desktop {
     }
     fn act(&mut self, a: Action) {
         if !self.busy {
+            match &a {
+                Action::Start => {
+                    for i in 0..3 {
+                        if !self.state.status[i] {
+                            self.state.health[i] = health::Health::new(
+                                health::State::Starting,
+                                "Starting service; waiting for its readiness check.",
+                            );
+                        }
+                    }
+                }
+                Action::StartService(i) => {
+                    self.state.health[*i] = health::Health::new(
+                        health::State::Starting,
+                        "Starting service; waiting for its readiness check.",
+                    );
+                }
+                Action::Backup(_) => {
+                    for i in [1, 2] {
+                        if self.state.status[i] {
+                            self.state.health[i] = health::Health::new(
+                                health::State::Stopped,
+                                "Temporarily paused for backup; checks resume when it finishes.",
+                            );
+                        }
+                    }
+                }
+                _ => {}
+            }
             self.busy = true;
             self.state.message = "Working…".into();
             if self.tx.send(a).is_err() {
@@ -229,6 +261,9 @@ impl eframe::App for Desktop {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         while let Ok(s) = self.rx.try_recv() {
+            if !self.busy || s.done {
+                self.state.health = s.health;
+            }
             self.state.status = s.status;
             self.state.databases = s.databases;
             self.state.root = s.root;
@@ -372,6 +407,11 @@ fn main() -> Result<()> {
         anyhow::bail!("Crash cleanup timed out");
     }
     let mut stack = Stack::new()?;
+    if args.get(1).is_some_and(|v| v == "health-test") {
+        stack.health_regression()?;
+        println!("PASS: independent readiness; live-but-failed database, PHP and Caddy detection; recovery; unexpected exit; explicit stop");
+        return Ok(());
+    }
     if args.get(1).is_some_and(|v| v == "security-test") {
         stack.start()?;
         let listeners = std::process::Command::new("/usr/sbin/lsof")

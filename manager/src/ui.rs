@@ -105,6 +105,9 @@ fn field(ui: &mut egui::Ui, value: &mut String, hint: &str) {
 }
 
 impl Desktop {
+    fn service_ready(&self, index: usize) -> bool {
+        self.state.health[index].display().state == health::State::Ready
+    }
     fn component_version(&self, name: &str) -> String {
         self.state
             .versions
@@ -193,10 +196,10 @@ impl Desktop {
                 }
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
                     if collapsed {
-                        small(ui, "0.5.1");
+                        small(ui, "0.6.0");
                         return;
                     }
-                    small(ui, "Personal edition  ·  0.5.1");
+                    small(ui, "Personal edition  ·  0.6.0");
                     ui.add_space(12.0);
                     egui::Frame::new()
                         .fill(PANEL)
@@ -279,7 +282,13 @@ impl Desktop {
     fn overview(&mut self, ui: &mut egui::Ui) {
         let running = self.state.status.iter().filter(|s| **s).count();
         ui.horizontal(|ui| {
-            ui.label(R::new(format!("{running}/3 services running")).strong());
+            let ready = self
+                .state
+                .health
+                .iter()
+                .filter(|h| h.display().state == health::State::Ready)
+                .count();
+            ui.label(R::new(format!("{ready}/3 ready · {running}/3 running")).strong());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if running > 0 && secondary(ui, "Stop all") {
                     self.act(Action::Stop)
@@ -297,7 +306,7 @@ impl Desktop {
                 .num_columns(5)
                 .spacing(Vec2::new(12.0, 6.0))
                 .show(ui, |ui| {
-                    for label in ["SERVICE", "VERSION", "STATUS", "CONNECTION", "CONTROL"] {
+                    for label in ["SERVICE", "VERSION", "HEALTH", "CONNECTION", "CONTROL"] {
                         small(ui, label);
                     }
                     ui.end_row();
@@ -317,15 +326,20 @@ impl Desktop {
                             [width * 0.10, 32.0],
                             egui::Label::new(R::new(self.component_version(component)).color(MINT)),
                         );
+                        let health = self.state.health[i].display();
+                        let color = match health.state {
+                            health::State::Ready => MINT,
+                            health::State::Starting | health::State::Degraded => {
+                                C::from_rgb(232, 181, 105)
+                            }
+                            health::State::Stopped => MUTED,
+                        };
                         ui.label(
-                            R::new(if self.state.status[i] {
-                                "● Running"
-                            } else {
-                                "● Stopped"
-                            })
-                            .size(12.0)
-                            .color(if self.state.status[i] { MINT } else { MUTED }),
-                        );
+                            R::new(format!("● {}", health.state.label()))
+                                .size(12.0)
+                                .color(color),
+                        )
+                        .on_hover_text(&health.detail);
                         ui.add_sized(
                             [width * 0.29, 32.0],
                             egui::Label::new(R::new(*address).size(12.0).color(MUTED)).truncate(),
@@ -347,7 +361,7 @@ impl Desktop {
         ui.horizontal_wrapped(|ui| {
             if ui
                 .add_enabled(
-                    self.state.status[1] && self.state.status[2],
+                    self.service_ready(1) && self.service_ready(2),
                     egui::Button::new("Open website ↗"),
                 )
                 .clicked()
@@ -355,7 +369,10 @@ impl Desktop {
                 self.open("http://127.0.0.1:8741")
             }
             if ui
-                .add_enabled(running == 3, egui::Button::new("Open phpMyAdmin ↗"))
+                .add_enabled(
+                    (0..3).all(|i| self.service_ready(i)),
+                    egui::Button::new("Open phpMyAdmin ↗"),
+                )
                 .clicked()
             {
                 self.open("http://127.0.0.1:8742")
@@ -408,7 +425,7 @@ impl Desktop {
                 }
                 if ui
                     .add_enabled(
-                        self.state.status[0] && !self.sql.is_empty(),
+                        self.service_ready(0) && !self.sql.is_empty(),
                         egui::Button::new("Import SQL"),
                     )
                     .clicked()
@@ -433,7 +450,7 @@ impl Desktop {
                     });
                 if ui
                     .add_enabled(
-                        self.state.status[0] && !self.selected.is_empty(),
+                        self.service_ready(0) && !self.selected.is_empty(),
                         egui::Button::new("Create backup"),
                     )
                     .clicked()
@@ -460,7 +477,7 @@ impl Desktop {
                 }
                 if ui
                     .add_enabled(
-                        self.state.status[0] && !self.backup.is_empty(),
+                        self.service_ready(0) && !self.backup.is_empty(),
                         egui::Button::new("Restore"),
                     )
                     .clicked()
@@ -471,10 +488,10 @@ impl Desktop {
         });
         ui.add_space(6.0);
         small(ui,"Import and restore create new sandboxes. Existing databases and active site files are preserved.");
-        if !self.state.status[0] {
+        if !self.service_ready(0) {
             small(
                 ui,
-                "Start MariaDB from Overview to enable database actions.",
+                "MariaDB must be Ready before database actions are enabled.",
             );
         }
     }

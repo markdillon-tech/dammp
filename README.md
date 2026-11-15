@@ -7,7 +7,7 @@ This repository contains source and documentation only. Databases, SQL exports, 
 ## What it does
 
 - Starts and stops PHP-FPM, MariaDB and Caddy individually, or together.
-- Shows installed component versions and owned-process status.
+- Shows installed component versions, owned-process status and service readiness.
 - Serves a built-in PHP welcome page or a separate project's `public` directory, with Laravel front-controller routing.
 - Exposes a separately configured phpMyAdmin instance with cookie authentication.
 - Imports trusted SQL into fresh `sandbox_` databases.
@@ -67,6 +67,10 @@ This uses ad-hoc local signing. The app is not notarized for distribution. Previ
 
 The sidebar button collapses or expands navigation. Closing the app requests graceful service shutdown. Nothing starts automatically at login.
 
+Health appears in the existing rows: **Starting**, **Ready**, **Degraded** or **Stopped**. Hover for details. Checks run about every two seconds while idle: MariaDB must answer an authenticated `SELECT 1`, PHP-FPM must answer its private FastCGI ping, and both Caddy listeners must return their expected HTTP identity. Each probe has a 700 ms budget and bounded output. Caddy readiness is independent of PHP; these checks do not validate your application. Database actions and browser shortcuts require their services to be Ready.
+
+Checks pause during manager operations. A Ready result older than six seconds displays Degraded until refreshed, including after sleep. The private PHP pool gains `ping.path` on update; credentials and databases are retained. `/__dammp_fpm_ping` and `/__dammp/health` are reserved diagnostic paths. The Caddy route returns only a fixed readiness string on its loopback listeners.
+
 ## Local addresses and storage
 
 - Website: `http://127.0.0.1:8741`
@@ -99,6 +103,7 @@ Additional integration commands require installed components and exclusive acces
 
 ```sh
 cargo run --manifest-path manager/Cargo.toml --locked -- control-test
+cargo run --manifest-path manager/Cargo.toml --locked -- health-test
 cargo run --manifest-path manager/Cargo.toml --locked -- crash-test
 cargo run --manifest-path manager/Cargo.toml --locked -- self-test /absolute/path/to/trusted.sql
 ```
@@ -106,3 +111,5 @@ cargo run --manifest-path manager/Cargo.toml --locked -- self-test /absolute/pat
 `control-test` verifies independent and mixed service states, repeat actions, occupied-port handling and rollback. `crash-test` deliberately terminates its own test manager and checks guardian cleanup. `self-test` creates new sandboxes, imports the owner's reference dump, checks all 20 expected tables, compares complete schema/data dump fingerprints after restore, checks HTTP boundaries and verifies restart. It is a reference-fixture test, not a general validator for arbitrary schemas; the SQL fixture is never committed.
 
 See [tasks.md](tasks.md) for remaining work and [changelog.md](changelog.md) for the release history.
+
+`health-test` verifies independent readiness, live processes with failed database/PHP/Caddy probes, recovery, unexpected exit detection and explicit stops. It temporarily changes only DAMMP's own test configuration and socket path, restores them, and stops its services afterward.

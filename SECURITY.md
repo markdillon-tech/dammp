@@ -54,7 +54,9 @@ Not supplied and outside this single-owner profile. Owner-editable event logs ar
 
 Implemented: exclusive manager locking, child-owning guardians, port-conflict rejection, independent controls, rollback, graceful shutdown and tested restore/restart workflows. Backup ordinary failures now attempt to recover the exact previous PHP/Caddy states; recovery failures are reported explicitly.
 
-Limits: full disks, power loss, long shutdowns, large archive expansion, unbounded diagnostic logs and same-user termination remain risks. Status primarily reports owned-process liveness, not continuous application health. The local audit file is mutable and best-effort, not tamper-evident. Updates/advisory review remain manual.
+Version 0.6.0 adds sampled readiness separately from owned-process liveness: an authenticated SQL query, a private FastCGI ping and identity-checked HTTP responses on both Caddy listeners. Probes have time/output bounds and stale results become Degraded. Diagnostic routes return fixed strings without credentials or application data and remain loopback-only. These checks do not establish continuous application health.
+
+Limits: full disks, power loss, long shutdowns, large archive expansion, unbounded diagnostic logs and same-user termination remain risks. The local audit file is mutable and best-effort, not tamper-evident. Updates/advisory review remain manual.
 
 ## Verification
 
@@ -64,6 +66,7 @@ Close DAMMP first. Integration checks use its separate private stack and create 
 cargo test --manifest-path manager/Cargo.toml --locked
 cargo run --manifest-path manager/Cargo.toml --locked -- security-test
 cargo run --manifest-path manager/Cargo.toml --locked -- control-test
+cargo run --manifest-path manager/Cargo.toml --locked -- health-test
 cargo run --manifest-path manager/Cargo.toml --locked -- crash-test
 cargo run --manifest-path manager/Cargo.toml --locked -- self-test /absolute/path/to/trusted-reference.sql
 ```
@@ -78,7 +81,12 @@ On the review date, four unit tests passed, including the symlink/private-file c
 
 These results establish the tested controls for the stated profile. They do not establish encryption, authenticated provenance, non-repudiation, or protection from a compromised owner account.
 
+### Local verification result — version 0.6.0
+
+On 15 November 2026, all 11 unit tests passed. Health-test passed independent readiness, live-but-failing probes for all three services, recovery, unexpected exits and intentional stops. Control-test, security-test and crash-test passed again. The installed desktop build showed Starting then Ready, retained independent readiness when PHP was stopped, and disabled dependent shortcuts. Overview, Databases, Sites and Settings fit the 900 × 460 content window without page scrolling. All DAMMP services were stopped after verification; XAMPP was outside the test scope and untouched.
+
 ## Publication and stronger-profile decisions
+
 
 Only source, lockfiles, bundle metadata, packaging/icon code and documentation may be published. Databases, SQL, credentials, runtime configuration, logs, backups, app bundles, outputs and scratch work stay excluded. A content/filename scan is useful but is not proof that source can never contain a secret.
 

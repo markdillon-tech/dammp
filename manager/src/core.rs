@@ -1,3 +1,4 @@
+use crate::health::{self, Health, State};
 use anyhow::{bail, ensure, Context, Result};
 use fs2::FileExt;
 use serde::{Deserialize, Serialize};
@@ -118,6 +119,7 @@ struct Credentials {
 struct Service {
     name: &'static str,
     child: Option<Child>,
+    wanted: bool,
 }
 impl Service {
     fn running(&mut self) -> bool {
@@ -126,6 +128,7 @@ impl Service {
             .is_some_and(|c| matches!(c.try_wait(), Ok(None)))
     }
     fn start(&mut self, cmd: &mut Command, log: &Path) -> Result<()> {
+        self.wanted = true;
         if self.running() {
             return Ok(());
         }
@@ -172,6 +175,7 @@ impl Service {
             }
         }
         self.child = None;
+        self.wanted = false;
         Ok(())
     }
 }
@@ -222,6 +226,7 @@ pub struct Stack {
     db: Service,
     php: Service,
     web: Service,
+    last_health: [State; 3],
 }
 impl Stack {
     pub fn new() -> Result<Self> {
@@ -261,15 +266,19 @@ impl Stack {
             db: Service {
                 name: "MariaDB",
                 child: None,
+                wanted: false,
             },
             php: Service {
                 name: "PHP",
                 child: None,
+                wanted: false,
             },
             web: Service {
                 name: "Caddy",
                 child: None,
+                wanted: false,
             },
+            last_health: [State::Stopped; 3],
         };
         let welcome = stack.root.join("www/public/index.php");
         // Rebrand only our exact shipped page; preserve any owner customizations.
@@ -278,6 +287,7 @@ impl Stack {
                 write_private(&welcome, include_str!("../assets/welcome.php"))?;
             }
         }
+        stack.migrate_fpm_ping()?;
         Ok(stack)
     }
     pub fn save(&self) -> Result<()> {
@@ -298,6 +308,76 @@ impl Stack {
     }
     pub fn statuses(&mut self) -> [bool; 3] {
         [self.db.running(), self.php.running(), self.web.running()]
+    }
+    pub fn health(&mut self) -> [Health; 3] {
+        let alive = self.statuses();
+        let wanted = [self.db.wanted, self.php.wanted, self.web.wanted];
+        let health = [
+            Health::assess(
+                alive[0],
+                wanted[0],
+                || {
+                    health::database(self.cli().args([
+                        "--connect-timeout=1",
+                        "--skip-reconnect",
+                        "--batch",
+                        "--skip-column-names",
+                        "-e",
+                        "SELECT 1;",
+                    ]))
+                },
+                "Authenticated SELECT 1 succeeded.",
+            ),
+            Health::assess(
+                alive[1],
+                wanted[1],
+                || health::fpm(&self.root.join("run/php.sock")),
+                "PHP-FPM answered its private FastCGI ping.",
+            ),
+            Health::assess(
+                alive[2],
+                wanted[2],
+                || {
+                    health::http(8741)?;
+                    health::http(8742)
+                },
+                "Both Caddy listeners answered their dedicated readiness route.",
+            ),
+        ];
+        for (i, h) in health.iter().enumerate() {
+            if self.last_health[i] != h.state {
+                self.audit(&format!(
+                    "{} health: {}",
+                    ["MariaDB", "PHP-FPM", "Caddy"][i],
+                    h.state.label()
+                ));
+                self.last_health[i] = h.state;
+            }
+        }
+        health
+    }
+    fn migrate_fpm_ping(&self) -> Result<()> {
+        let path = self.root.join("config/php-fpm.conf");
+        if path.is_file() {
+            let mut text = fs::read_to_string(&path)?;
+            if !text
+                .lines()
+                .any(|line| line.trim_start().starts_with("ping.path"))
+            {
+                // Existing DAMMP-generated config ends in its local pool. Preserve all settings.
+                ensure!(
+                    text.lines().filter(|line| line.starts_with('[')).last() == Some("[local]"),
+                    "Custom PHP-FPM pools need an explicit readiness configuration review"
+                );
+                text.push_str(&format!(
+                    "\nping.path={}\nping.response={}\n",
+                    health::PING_PATH,
+                    health::FPM_REPLY
+                ));
+                write_private(&path, &text)?;
+            }
+        }
+        Ok(())
     }
     fn cli(&self) -> Command {
         let mut c = Command::new(format!("{DB}/mariadb"));
@@ -448,6 +528,7 @@ impl Stack {
         write_private(&self.root.join("phpmyadmin/config.inc.php"),&format!("<?php\n$cfg['blowfish_secret'] = hex2bin('{secret}');\n$i=1;\n$cfg['Servers'][$i]['auth_type']='cookie';\n$cfg['Servers'][$i]['host']='127.0.0.1';\n$cfg['Servers'][$i]['port']='3307';\n$cfg['Servers'][$i]['AllowNoPassword']=false;\n$cfg['Servers'][$i]['AllowRoot']=false;\n$cfg['AllowArbitraryServer']=false;\n$cfg['VersionCheck']=false;\n$cfg['TempDir']='{root}/phpmyadmin/tmp';\n"))?;
         self.save()?;
         self.caddy_config()?;
+        self.migrate_fpm_ping()?;
         self.audit("Setup completed");
         Ok(())
     }
@@ -494,6 +575,8 @@ impl Stack {
 }}
 http://127.0.0.1:8741 {{
  bind 127.0.0.1
+ respond /__dammp/health "dammp-caddy-ready" 200
+ log_skip /__dammp/health
  root * "{}"
  @hidden path /.env* /.git/* /vendor/*
  respond @hidden 404
@@ -511,6 +594,7 @@ http://127.0.0.1:8741 {{
 }}
 http://127.0.0.1:8742 {{
  bind 127.0.0.1
+ respond /__dammp/health "dammp-caddy-ready" 200
  root * "{root}/phpmyadmin"
  @private path /config* /tmp/* /setup/* /libraries/* /vendor/*
  respond @private 404
@@ -534,7 +618,16 @@ http://127.0.0.1:8742 {{
         let end = Instant::now() + Duration::from_secs(30);
         while Instant::now() < end {
             ensure!(self.db.running(), "MariaDB exited; inspect MariaDB logs");
-            if self.sql("SELECT 1;").is_ok() {
+            if health::database(self.cli().args([
+                "--connect-timeout=1",
+                "--skip-reconnect",
+                "--batch",
+                "--skip-column-names",
+                "-e",
+                "SELECT 1;",
+            ]))
+            .is_ok()
+            {
                 return Ok(());
             }
             thread::sleep(Duration::from_millis(200));
@@ -549,6 +642,12 @@ http://127.0.0.1:8742 {{
         );
         if self.statuses()[index] {
             return Ok(());
+        }
+        match index {
+            0 => self.db.wanted = true,
+            1 => self.php.wanted = true,
+            2 => self.web.wanted = true,
+            _ => unreachable!(),
         }
         let result = (|| {
             match index {
@@ -581,9 +680,7 @@ http://127.0.0.1:8742 {{
                     let until = Instant::now() + Duration::from_secs(10);
                     loop {
                         ensure!(self.php.running(), "PHP-FPM exited; inspect its log");
-                        if std::os::unix::net::UnixStream::connect(self.root.join("run/php.sock"))
-                            .is_ok()
-                        {
+                        if health::fpm(&self.root.join("run/php.sock")).is_ok() {
                             break;
                         }
                         ensure!(Instant::now() < until, "PHP-FPM socket readiness timed out");
@@ -630,6 +727,12 @@ http://127.0.0.1:8742 {{
         })();
         if result.is_err() {
             let _ = self.stop_service(index);
+            match index {
+                0 => self.db.wanted = true,
+                1 => self.php.wanted = true,
+                2 => self.web.wanted = true,
+                _ => unreachable!(),
+            }
         }
         result
     }
@@ -666,6 +769,131 @@ http://127.0.0.1:8742 {{
         self.php.stop()?;
         self.db.stop()?;
         self.audit("All services stopped");
+        Ok(())
+    }
+    pub fn health_regression(&mut self) -> Result<()> {
+        self.stop()?;
+        for index in 0..3 {
+            self.start_service(index)?;
+            let states = self.health().map(|h| h.state);
+            let mut expected = [State::Stopped; 3];
+            expected[index] = State::Ready;
+            ensure!(
+                states == expected,
+                "Independent readiness check failed: {states:?}"
+            );
+            self.stop_service(index)?;
+        }
+        self.start()?;
+        ensure!(
+            self.health().iter().all(|h| h.state == State::Ready),
+            "Whole stack was not ready"
+        );
+        let client = self.root.join("config/client.cnf");
+        let saved = fs::read_to_string(&client)?;
+        write_private(
+            &client,
+            &format!(
+                "[client]\nprotocol=socket\nsocket=\"{}/run/missing-health-test.sock\"\n",
+                self.root.display()
+            ),
+        )?;
+        let broken = self.health();
+        write_private(&client, &saved)?;
+        ensure!(
+            self.statuses() == [true; 3] && broken[0].state == State::Degraded,
+            "Live database with failed query was shown as ready"
+        );
+        ensure!(
+            self.health()[0].state == State::Ready,
+            "Database did not recover after probe connection restoration"
+        );
+        let socket = self.root.join("run/php.sock");
+        let moved = self.root.join("run/php-health-test.sock");
+        ensure!(
+            !moved.exists(),
+            "Old PHP health-test socket requires inspection"
+        );
+        fs::rename(&socket, &moved)?;
+        let broken = self.health();
+        fs::rename(&moved, &socket)?;
+        ensure!(
+            self.statuses() == [true; 3] && broken[1].state == State::Degraded,
+            "Live PHP with unreachable socket was shown as ready"
+        );
+        ensure!(
+            self.health()[1].state == State::Ready,
+            "PHP did not recover after socket restoration"
+        );
+        self.stop_service(2)?;
+        let config = self.root.join("config/Caddyfile");
+        let saved = fs::read_to_string(&config)?;
+        write_private(
+            &config,
+            &saved.replace(health::HTTP_REPLY, "wrong-readiness-identity"),
+        )?;
+        self.web.start(
+            Command::new(CADDY)
+                .env("XDG_DATA_HOME", self.root.join("config/caddy-data"))
+                .env("XDG_CONFIG_HOME", self.root.join("config/caddy-config"))
+                .args([
+                    "run",
+                    "--config",
+                    &config.display().to_string(),
+                    "--adapter",
+                    "caddyfile",
+                ]),
+            &self.root.join("logs/caddy.log"),
+        )?;
+        thread::sleep(Duration::from_millis(700));
+        let broken = self.health();
+        let alive = self.statuses();
+        let stopped = self.stop_service(2);
+        write_private(&config, &saved)?;
+        stopped?;
+        ensure!(
+            alive == [true; 3]
+                && broken[2].state == State::Degraded
+                && broken[2].detail.contains("identity"),
+            "Live Caddy with a wrong response was shown as ready or not exercised"
+        );
+        self.start_service(2)?;
+        ensure!(
+            self.health()[2].state == State::Ready,
+            "Caddy did not recover after readiness route restoration"
+        );
+        // A guardian exit is unrequested here: wanted stays true until an explicit Stop.
+        drop(
+            self.php
+                .child
+                .as_mut()
+                .context("PHP guardian missing")?
+                .stdin
+                .take(),
+        );
+        let end = Instant::now() + Duration::from_secs(5);
+        while self.php.running() && Instant::now() < end {
+            thread::sleep(Duration::from_millis(50));
+        }
+        ensure!(
+            self.health()[1].state == State::Degraded,
+            "Unexpected service exit was shown as an intentional stop"
+        );
+        self.stop_service(1)?;
+        ensure!(
+            self.health()[1].state == State::Stopped,
+            "Explicit stop did not clear degraded state"
+        );
+        self.start_service(1)?;
+        ensure!(
+            self.health()[1].state == State::Ready,
+            "PHP could not restart after an unexpected exit"
+        );
+        self.stop()?;
+        ensure!(
+            self.health().iter().all(|h| h.state == State::Stopped),
+            "Stopped services were probed or remained ready"
+        );
         Ok(())
     }
     fn valid_db(name: &str) -> Result<()> {

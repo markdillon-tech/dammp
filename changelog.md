@@ -2,6 +2,15 @@
 
 All dates use Asia/Kuala_Lumpur. Versions describe local development milestones; they were not separate historical Git commits. The first Git import captures the current source.
 
+## 0.6.0 — 2026-11-15
+
+- Show Starting, Ready, Degraded and Stopped in the existing compact service rows, with diagnostic tooltips and separate ready/running counts.
+- Check MariaDB with an authenticated SELECT 1, PHP-FPM with a private FastCGI ping and both Caddy listeners with an independent HTTP identity check.
+- Bound probes by time and response size; mark stale results Degraded and distinguish unexpected exits from intentional stops.
+- Enable database actions and browser shortcuts only when their required services are Ready.
+- Migrate the private PHP ping configuration without replacing credentials or database data.
+- Add readiness unit and live regression checks; repeat service-control, security and guardian crash checks.
+
 ## 0.5.1 — 2026-11-14
 
 - Record owner acceptance of the documented security limits for private, local-only use and authorization to publish source/documentation with sensitive runtime data excluded.
