@@ -14,6 +14,7 @@ This repository contains source and documentation only. Databases, SQL exports, 
 - Backs up a sandbox database and site files, including `.env`, with SHA256 manifests.
 - Restores into a fresh sandbox and a separate recovered-files directory.
 - Displays private diagnostic logs and checks Homebrew's cached catalog for updates.
+- Rotates diagnostic logs at 5 MiB and retains up to three archives per log for seven days.
 
 The compact Overview, Databases, Sites and Settings pages fit without page scrolling at the supported window size. Activity retains scrolling for actual log content. Native file and folder choosers are available for imports, restores and site selection.
 
@@ -49,7 +50,7 @@ Create the locally signed macOS bundle:
 ./scripts/package.sh
 ```
 
-The bundle appears at `outputs/DAMMP.app`. To install it in your personal Applications folder, first close DAMMP, then run:
+The bundle appears at `outputs/DAMMP.app`. To install it in the main `/Applications` folder, first close DAMMP, then run:
 
 ```sh
 ./scripts/package.sh --install
@@ -72,6 +73,16 @@ Health appears in the existing rows: **Starting**, **Ready**, **Degraded** or **
 Checks pause during manager operations. A Ready result older than six seconds displays Degraded until refreshed, including after sleep. The private PHP pool gains `ping.path` on update; credentials and databases are retained. `/__dammp_fpm_ping` and `/__dammp/health` are reserved diagnostic paths. The Caddy route returns only a fixed readiness string on its loopback listeners.
 
 ## Local addresses and storage
+
+### Log retention
+
+DAMMP checks its named diagnostic logs at startup and every five seconds on a separate maintenance thread, including during imports/backups. Manager, MariaDB, PHP-FPM, PHP console/errors, Caddy console and initialization logs rotate at 5 MiB into `.1`–`.3` archives; archives older than seven days are removed. Inactive nonempty logs older than seven days are also rotated. Caddy request logs use native 5 MiB rotation, three archives and a seven-day archive limit; DAMMP also prunes its exact timestamped archive filenames while Caddy is stopped. Unrelated files are excluded. New archives use owner-only permissions.
+
+These are sampled size limits, not disk quotas: active logs can exceed the threshold between checks. Oversized existing logs retain their latest 5 MiB when rotated. Open service logs use copy-and-truncate so services can continue writing without restarting; concurrent diagnostic writes in that brief window can be lost. Logs are best-effort diagnostics, not an audit archive. Caddy request logs retain its native rotation behavior. A pending interrupted rotation is preserved for inspection, and maintenance failures appear in the existing footer with full hover details; failure never intentionally truncates an unarchived active log.
+
+Activity reads bounded tails (up to 80 lines from the current and latest archive, including compressed request archives), rather than loading an entire log. Select the same log again to refresh. Older retained files remain available through **Open log folder**. No additional page controls or scrolling are introduced.
+
+### Runtime paths
 
 - Website: `http://127.0.0.1:8741`
 - phpMyAdmin: `http://127.0.0.1:8742`

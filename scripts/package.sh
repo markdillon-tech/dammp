@@ -7,7 +7,7 @@ if [[ -n "$task_mode" && "$task_mode" != --install ]]; then
   print -u2 'Usage: scripts/package.sh [--install]'
   exit 2
 fi
-task_install="$HOME/Applications/DAMMP.app"
+task_install="/Applications/DAMMP.app"
 if [[ "$task_mode" == --install ]]; then
   while read -r task_pid task_command; do
     if [[ "$task_command" == "$task_install/Contents/MacOS/dammp" ]]; then
@@ -45,7 +45,7 @@ if [[ -e "$task_output" ]]; then
 fi
 /usr/bin/ditto "$task_stage" "$task_output"
 if [[ "$task_mode" == --install ]]; then
-  mkdir -p "$HOME/Applications"
+  mkdir -p /Applications
   if [[ -e "$task_install" ]]; then
     mv "$task_install" "$task_root/work/package-history/DAMMP-installed-$task_stamp.app"
   fi

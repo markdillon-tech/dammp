@@ -1,5 +1,6 @@
 mod core;
 mod health;
+mod logs;
 mod ui;
 use anyhow::{ensure, Result};
 use core::Stack;
@@ -38,6 +39,7 @@ struct Snapshot {
     log: String,
     versions: String,
     updates: String,
+    retention_error: Option<String>,
     done: bool,
     quit: bool,
 }
@@ -178,6 +180,7 @@ impl Desktop {
                     log,
                     versions,
                     updates,
+                    retention_error: stack.log_retention_error(),
                     done,
                     quit,
                 };
@@ -261,6 +264,7 @@ impl eframe::App for Desktop {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         while let Ok(s) = self.rx.try_recv() {
+            self.state.retention_error = s.retention_error;
             if !self.busy || s.done {
                 self.state.health = s.health;
             }

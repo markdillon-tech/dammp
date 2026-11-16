@@ -56,7 +56,9 @@ Implemented: exclusive manager locking, child-owning guardians, port-conflict re
 
 Version 0.6.0 adds sampled readiness separately from owned-process liveness: an authenticated SQL query, a private FastCGI ping and identity-checked HTTP responses on both Caddy listeners. Probes have time/output bounds and stale results become Degraded. Diagnostic routes return fixed strings without credentials or application data and remain loopback-only. These checks do not establish continuous application health.
 
-Limits: full disks, power loss, long shutdowns, large archive expansion, unbounded diagnostic logs and same-user termination remain risks. The local audit file is mutable and best-effort, not tamper-evident. Updates/advisory review remain manual.
+Version 0.6.1 adds sampled 5 MiB log rotation with three retained archives per named diagnostic log and seven-day archive expiry. Maintenance continues during manager operations, rejects linked/non-regular targets and reports failures in the footer. Activity uses bounded reads. Live service logs use copy-and-truncate, which can lose concurrent entries; oversized existing logs retain their latest 5 MiB. This is best-effort retention, not a hard disk quota or an immutable audit trail.
+
+Limits: full disks, power loss, long shutdowns, large archive expansion and same-user termination remain risks. The local audit file is mutable and best-effort, not tamper-evident. Updates/advisory review remain manual.
 
 ## Verification
 
@@ -85,8 +87,13 @@ These results establish the tested controls for the stated profile. They do not 
 
 On 15 November 2026, all 11 unit tests passed. Health-test passed independent readiness, live-but-failing probes for all three services, recovery, unexpected exits and intentional stops. Control-test, security-test and crash-test passed again. The installed desktop build showed Starting then Ready, retained independent readiness when PHP was stopped, and disabled dependent shortcuts. Overview, Databases, Sites and Settings fit the 900 × 460 content window without page scrolling. All DAMMP services were stopped after verification; XAMPP was outside the test scope and untouched.
 
-## Publication and stronger-profile decisions
+### Local verification result — version 0.6.1
 
+On 16 November 2026, all 16 unit tests passed, including bounded rotation with an open append descriptor, archive count/age limits, compressed request archive reading, rejection of linked targets, preservation of active data on archive-creation failure, and maintenance error/recovery while the manager thread does no work. Health-test, control-test, security-test and crash-test passed against DAMMP's separate runtime. The installed, locally signed bundle was checked at default and minimum widths: Activity's folder button and retention note remain visible, with scrolling confined to log content. DAMMP services were stopped after verification; XAMPP was untouched.
+
+
+
+## Publication and stronger-profile decisions
 
 Only source, lockfiles, bundle metadata, packaging/icon code and documentation may be published. Databases, SQL, credentials, runtime configuration, logs, backups, app bundles, outputs and scratch work stay excluded. A content/filename scan is useful but is not proof that source can never contain a secret.
 

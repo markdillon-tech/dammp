@@ -2,6 +2,15 @@
 
 All dates use Asia/Kuala_Lumpur. Versions describe local development milestones; they were not separate historical Git commits. The first Git import captures the current source.
 
+## 0.6.1 — 2026-11-16
+
+- Install DAMMP in the main `/Applications` folder; retain private runtime storage separately and preserve one previous-release rollback copy.
+- Rotate manager, MariaDB, PHP-FPM, PHP console/errors, Caddy console and initialization logs at 5 MiB; retain three archives per log and expire archives after seven days.
+- Run retention separately every five seconds, including during long operations; preserve live log descriptors and report failures in the existing footer.
+- Set Caddy's native request-log archive age to seven days and prune only its exact archive filenames while stopped.
+- Bound Activity reads and include the latest retained archive, including compressed request logs; retain the compact layout.
+- Reject symlinked/hard-linked log targets and preserve active data when archive creation fails. Document sampled limits and the copy/truncate diagnostic-loss window.
+
 ## 0.6.0 — 2026-11-15
 
 - Show Starting, Ready, Degraded and Stopped in the existing compact service rows, with diagnostic tooltips and separate ready/running counts.

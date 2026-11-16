@@ -11,6 +11,9 @@
 *.sqlite*
 *.db
 *.log
+*.log.[0-9]*
+*.log.gz
+*.log.rotation-pending
 *.tar
 *.tar.gz
 *.zip

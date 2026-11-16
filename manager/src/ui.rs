@@ -196,10 +196,10 @@ impl Desktop {
                 }
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
                     if collapsed {
-                        small(ui, "0.6.0");
+                        small(ui, "0.6.1");
                         return;
                     }
-                    small(ui, "Personal edition  ·  0.6.0");
+                    small(ui, "Personal edition  ·  0.6.1");
                     ui.add_space(12.0);
                     egui::Frame::new()
                         .fill(PANEL)
@@ -229,27 +229,13 @@ impl Desktop {
                 ui.add_space(8.0);
                 let footer = ui.max_rect().bottom() - 42.0;
                 let content_height = (footer - ui.cursor().top() - 10.0).max(200.0);
-                if self.tab != 3 {
-                    ui.add_enabled_ui(!self.busy, |ui| match self.tab {
-                        0 => self.overview(ui),
-                        1 => self.databases(ui),
-                        2 => self.sites(ui),
-                        _ => self.settings(ui),
-                    });
-                } else {
-                    egui::ScrollArea::vertical()
-                        .max_height(content_height)
-                        .auto_shrink([false, false])
-                        .show(ui, |ui| {
-                            ui.add_enabled_ui(!self.busy, |ui| match self.tab {
-                                0 => self.overview(ui),
-                                1 => self.databases(ui),
-                                2 => self.sites(ui),
-                                3 => self.activity(ui),
-                                _ => self.settings(ui),
-                            });
-                        });
-                }
+                ui.add_enabled_ui(!self.busy, |ui| match self.tab {
+                    0 => self.overview(ui),
+                    1 => self.databases(ui),
+                    2 => self.sites(ui),
+                    3 => self.activity(ui, content_height),
+                    _ => self.settings(ui),
+                });
                 let y = ui.cursor().top().max(footer);
                 ui.add_space((y - ui.cursor().top()).max(0.0));
                 ui.separator();
@@ -262,14 +248,18 @@ impl Desktop {
                         ui.painter().circle_filled(
                             r.center(),
                             3.0,
-                            if self.state.message.starts_with("Action failed") {
+                            if self.state.retention_error.is_some()
+                                || self.state.message.starts_with("Action failed")
+                            {
                                 C::from_rgb(239, 143, 132)
                             } else {
                                 MINT
                             },
                         );
                     }
-                    let message = if self.state.message.is_empty() {
+                    let message = if let Some(error) = &self.state.retention_error {
+                        error.as_str()
+                    } else if self.state.message.is_empty() {
                         "Ready when you are."
                     } else {
                         &self.state.message
@@ -541,7 +531,7 @@ impl Desktop {
             "Stop PHP and Caddy before saving. Existing XAMPP folders remain excluded.",
         );
     }
-    fn activity(&mut self, ui: &mut egui::Ui) {
+    fn activity(&mut self, ui: &mut egui::Ui, height: f32) {
         ui.horizontal_wrapped(|ui| {
             for (label, file) in [
                 ("Manager", "manager.log"),
@@ -559,18 +549,21 @@ impl Desktop {
         ui.add_space(10.0);
         card().show(ui, |ui| {
             ui.set_width(ui.available_width());
-            egui::ScrollArea::both().max_height(330.0).show(ui, |ui| {
-                if self.state.log.is_empty() {
-                    desc(ui, "Choose a service above to view its latest activity.");
-                } else {
-                    ui.label(
-                        R::new(&self.state.log)
-                            .monospace()
-                            .size(12.0)
-                            .color(C::from_rgb(183, 204, 211)),
-                    );
-                }
-            });
+            egui::ScrollArea::both()
+                .max_height((height - 132.0).max(80.0))
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    if self.state.log.is_empty() {
+                        desc(ui, "Choose a service above to view its latest activity.");
+                    } else {
+                        ui.label(
+                            R::new(&self.state.log)
+                                .monospace()
+                                .size(12.0)
+                                .color(C::from_rgb(183, 204, 211)),
+                        );
+                    }
+                });
         });
         ui.add_space(10.0);
         if secondary(ui, "Open log folder  ↗") {
@@ -578,7 +571,7 @@ impl Desktop {
         }
         small(
             ui,
-            "Logs are private to your Mac and may contain request details.",
+            "Private logs · 5 MiB rotation · 3 archives · 7-day archive retention",
         );
     }
     fn settings(&mut self, ui: &mut egui::Ui) {

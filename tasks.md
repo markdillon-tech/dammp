@@ -1,6 +1,6 @@
 # DAMMP tasks
 
-Status as of 15 November 2026. Checked items describe delivered work; unchecked items are follow-up work, not promises of current functionality.
+Status as of 16 November 2026. Checked items describe delivered work; unchecked items are follow-up work, not promises of current functionality.
 
 ## Delivered
 
@@ -35,7 +35,7 @@ Status as of 15 November 2026. Checked items describe delivered work; unchecked 
 - [ ] Persist automated UI regression checks for default/minimum window sizes and revealed-password states.
 - [ ] Test guardian shutdown across sleep, reboot, long transactions and power-loss recovery.
 - [x] Show health/readiness separately from owned-process liveness during normal operation (v0.6.0); verify independent probes, failures, recovery and unexpected exits.
-- [ ] Rotate all diagnostic logs and add a controlled retention policy.
+- [x] Rotate named diagnostic logs at 5 MiB, retain three archives for seven days, bound Activity reads, and report maintenance failures without expanding the UI (v0.6.1).
 - [ ] Extend backup recovery tests to abrupt crashes, disk-full events and service-resume failures.
 - [ ] Separate phpMyAdmin administrator privileges further from routine application access.
 - [ ] Investigate upstream maintenance notices in cross-platform accessibility dependencies.

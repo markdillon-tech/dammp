@@ -1,4 +1,5 @@
 use crate::health::{self, Health, State};
+use crate::logs;
 use anyhow::{bail, ensure, Context, Result};
 use fs2::FileExt;
 use serde::{Deserialize, Serialize};
@@ -136,7 +137,17 @@ impl Service {
             .create(true)
             .append(true)
             .mode(0o600)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
             .open(log)?;
+        use std::os::unix::fs::MetadataExt;
+        let metadata = f.metadata()?;
+        ensure!(
+            metadata.is_file()
+                && metadata.nlink() == 1
+                && metadata.uid() == unsafe { libc::geteuid() },
+            "Unsafe service log target"
+        );
+        f.set_permissions(fs::Permissions::from_mode(0o600))?;
         let mut guard = Command::new(std::env::current_exe()?);
         guard
             .arg("--service-guard")
@@ -222,11 +233,13 @@ pub fn service_guard(args: &[String]) -> Result<()> {
 pub struct Stack {
     pub root: PathBuf,
     pub settings: Settings,
-    _lock: File,
     db: Service,
     php: Service,
     web: Service,
     last_health: [State; 3],
+    log_maintenance: logs::Maintenance,
+    // Drop the maintenance worker before releasing exclusive runtime ownership.
+    _lock: File,
 }
 impl Stack {
     pub fn new() -> Result<Self> {
@@ -259,6 +272,7 @@ impl Stack {
         } else {
             Settings::default()
         };
+        let log_maintenance = logs::Maintenance::start(root.join("logs"));
         let stack = Self {
             root,
             settings,
@@ -279,6 +293,7 @@ impl Stack {
                 wanted: false,
             },
             last_health: [State::Stopped; 3],
+            log_maintenance,
         };
         let welcome = stack.root.join("www/public/index.php");
         // Rebrand only our exact shipped page; preserve any owner customizations.
@@ -297,14 +312,10 @@ impl Stack {
         )
     }
     pub fn audit(&self, event: &str) {
-        if let Ok(mut f) = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .mode(0o600)
-            .open(self.root.join("logs/manager.log"))
-        {
-            let _ = writeln!(f, "{} {event}", stamp());
-        }
+        let _ = logs::append(&self.root.join("logs/manager.log"), event);
+    }
+    pub fn log_retention_error(&self) -> Option<String> {
+        self.log_maintenance.error()
     }
     pub fn statuses(&mut self) -> [bool; 3] {
         [self.db.running(), self.php.running(), self.web.running()]
@@ -589,6 +600,7 @@ http://127.0.0.1:8741 {{
   output file "{root}/logs/web-access.log" {{
    roll_size 5MiB
    roll_keep 3
+   roll_keep_for 168h
   }}
  }}
 }}
@@ -1128,26 +1140,8 @@ http://127.0.0.1:8742 {{
         Ok(name)
     }
     pub fn log_tail(&self, which: &str) -> String {
-        let allow = [
-            "manager.log",
-            "mariadb.log",
-            "php-fpm.log",
-            "caddy.log",
-            "web-access.log",
-        ];
-        if !allow.contains(&which) {
-            return String::new();
-        }
-        fs::read_to_string(self.root.join("logs").join(which))
-            .unwrap_or_default()
-            .lines()
-            .rev()
-            .take(80)
-            .collect::<Vec<_>>()
-            .into_iter()
-            .rev()
-            .collect::<Vec<_>>()
-            .join("\n")
+        logs::tail(&self.root.join("logs"), which)
+            .unwrap_or_else(|e| format!("Could not read private log: {e}"))
     }
 }
 impl Drop for Stack {
