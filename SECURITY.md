@@ -32,7 +32,9 @@ Implemented: loopback TCP bindings, PHP-FPM's private Unix socket, 0700 runtime 
 
 The selected SQL file now executes using a temporary account granted privileges on exactly its new database, not the manager's administrative connection. Binary client mode disables local client commands. The text filter is only an early guardrail; server privileges enforce cross-schema/global restrictions.
 
-Limits: trusted PHP runs as the owner and can access that owner's resources. A public webroot is not a filesystem sandbox; public symlinks must be reviewed. phpMyAdmin's administrator is intentionally privileged inside this private instance. The general application sandbox account needs further least-privilege refinement before untrusted applications can be considered.
+Version 0.6.2 checks each website request through an owner-only Unix-socket canonical-path guard before static serving or PHP execution. Sensitive path segments are denied at all depths. Targets must remain inside public, standard Laravel public storage, or explicit owner-configured public link roots. Missing guard responses fail closed. Header spoofing must not bypass Caddy's generated original-URI header.
+
+Limits: trusted PHP runs as the owner and can access that owner's resources. This request check is not an OS filesystem sandbox or a guarantee against same-user link-swap races between validation and file open. Explicit public mounts must be reviewed. phpMyAdmin's administrator remains intentionally privileged in this private instance. Further isolation is needed for untrusted applications.
 
 ## Confidentiality
 
@@ -43,6 +45,8 @@ Limits: local HTTP/database traffic, backups and stored credentials are not encr
 ## Integrity
 
 Implemented: SHA256 backup manifests, checksum verification before restore, fresh sandbox/recovered-file destinations, destination-contained archive extraction and skipping archived links. Dependency versions are locked; locally generated app signatures are verified.
+
+Version 0.6.2 validates/extracts into private staging before SQL import, with configured expanded-byte, individual-file, entry-count and decode-time budgets. File modes are normalized to owner read/write plus optional owner execution; directories are private. Failed staging is removed without changing existing recovery folders. The private phpMyAdmin vendor overlay is pinned by Composer lock and bundle hash and preserves its existing configuration/session files; no shared component update is performed.
 
 Limits: unsigned SHA256 manifests detect corruption, not someone who can replace both the files and manifest. Local ad-hoc signing does not establish an independent publisher identity. Backup creation is not an atomic cross-database/filesystem snapshot; direct database writers must stay idle during a backup.
 
@@ -91,6 +95,11 @@ On 15 November 2026, all 11 unit tests passed. Health-test passed independent re
 
 On 16 November 2026, all 16 unit tests passed, including bounded rotation with an open append descriptor, archive count/age limits, compressed request archive reading, rejection of linked targets, preservation of active data on archive-creation failure, and maintenance error/recovery while the manager thread does no work. Health-test, control-test, security-test and crash-test passed against DAMMP's separate runtime. The installed, locally signed bundle was checked at default and minimum widths: Activity's folder button and retention note remain visible, with scrolling confined to log content. DAMMP services were stopped after verification; XAMPP was untouched.
 
+
+
+### Local remediation and retest — version 0.6.2
+
+On 17 November 2026, the five local finding areas were addressed: nested sensitive paths, private phpMyAdmin dependency versions, restore resource budgets, recovered-file permissions and canonical website targets. Twenty-one unit tests, 55 targeted VAPT checks, 16 compatibility checks and five release suites passed using disposable data; the self-test used a generated 20-table fixture. OSV returned zero advisory matches for the 58 pinned PHP packages. Optional dependency maintenance notices remain separate from demonstrated exploitability. The installed compact UI was checked with normal services left stopped. Before/after fingerprints confirmed unchanged normal databases, backups, generated credentials and phpMyAdmin configuration; shared Homebrew and XAMPP were not modified. Private evidence is retained in ignored outputs/work. This is not independent certification or a comprehensive native/shared-library audit.
 
 
 ## Publication and stronger-profile decisions

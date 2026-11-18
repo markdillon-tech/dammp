@@ -13,6 +13,7 @@ This repository contains source and documentation only. Databases, SQL exports, 
 - Imports trusted SQL into fresh `sandbox_` databases.
 - Backs up a sandbox database and site files, including `.env`, with SHA256 manifests.
 - Restores into a fresh sandbox and a separate recovered-files directory.
+- Applies request-time public-path checks and bounded, private archive extraction.
 - Displays private diagnostic logs and checks Homebrew's cached catalog for updates.
 - Rotates diagnostic logs at 5 MiB and retains up to three archives per log for seven days.
 
@@ -38,6 +39,7 @@ Validated runtime versions for this release are PHP 8.5.12, MariaDB 11.8.9, Cadd
 ## Build and run
 
 ```sh
+python3 scripts/prepare-phpmyadmin.py
 cargo test --manifest-path manager/Cargo.toml --locked
 cargo run --manifest-path manager/Cargo.toml --locked
 ```
@@ -58,6 +60,8 @@ The bundle appears at `outputs/DAMMP.app`. To install it in the main `/Applicati
 
 This uses ad-hoc local signing. The app is not notarized for distribution. Previous output/install bundles are moved to ignored `work/` recovery folders when replaced.
 
+Packaging also requires Composer and runs `scripts/prepare-phpmyadmin.py`. It installs the reviewed `components/phpmyadmin/composer.lock` with plugins/scripts disabled and verifies the deterministic compressed vendor bundle against its tracked SHA256. Only the compressed bundle is added to the app; vendor sources and build caches are ignored. Set `COMPOSER_BIN` if Composer is outside PATH. Dependencies are pinned for the phpMyAdmin 5.2.3 application; a different base version requires review. At startup DAMMP migrates only its private vendor directory, preserving phpMyAdmin configuration, cookie secret and session/temp files. Shared Homebrew and XAMPP files are not updated.
+
 ## Use
 
 - **Overview:** compact service rows, versions, Start/Stop controls and browser shortcuts. Other services remain unchanged when one is stopped. Caddy needs PHP-FPM for PHP pages; phpMyAdmin additionally needs MariaDB.
@@ -67,6 +71,10 @@ This uses ad-hoc local signing. The app is not notarized for distribution. Previ
 - **Settings:** inspect/refresh versions, check the cached update catalog, reveal/copy the existing local administrator password, open data storage or repair configuration while stopped.
 
 The sidebar button collapses or expands navigation. Closing the app requests graceful service shutdown. Nothing starts automatically at login.
+
+Website requests pass through an owner-only Unix-socket path guard before Caddy serves static files or invokes PHP. Sensitive `.env`, `.git` and `vendor` segments are denied at every depth. Canonical targets must stay inside public, or inside Laravel's `storage/app/public` reached through its standard `public/storage` link. Intentional additional public folders can be listed as absolute `public_link_roots` in private `config/settings.json`; restart DAMMP after changing that list. Those folders are explicitly public, so review them before granting access. The guard rejects new outside-root links on subsequent requests and fails closed when unavailable. This is a web-serving boundary, not an OS sandbox for trusted PHP or protection from same-user filesystem races.
+
+Restore limits are configurable under `restore_limits` in private `config/settings.json`: `max_expanded_bytes` (default 4 GiB including archive headers), `max_file_bytes` (1 GiB), `max_entries` (100,000) and `max_seconds` (120). Raise them for a reviewed, larger trusted backup before restarting. Limits must be nonzero, and the file limit cannot exceed the total. Extraction is validated in a new private staging folder before SQL import; failure removes only that staging folder. Restored directories use 0700 and regular files 0600, or 0700 when the archive marked owner execution. Existing backups and active databases are never selected as overwrite destinations.
 
 Health appears in the existing rows: **Starting**, **Ready**, **Degraded** or **Stopped**. Hover for details. Checks run about every two seconds while idle: MariaDB must answer an authenticated `SELECT 1`, PHP-FPM must answer its private FastCGI ping, and both Caddy listeners must return their expected HTTP identity. Each probe has a 700 ms budget and bounded output. Caddy readiness is independent of PHP; these checks do not validate your application. Database actions and browser shortcuts require their services to be Ready.
 

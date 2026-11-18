@@ -1,5 +1,11 @@
 use crate::health::{self, Health, State};
 use crate::logs;
+#[path = "phpmyadmin.rs"]
+mod phpmyadmin;
+#[path = "security.rs"]
+mod security;
+#[path = "web_guard.rs"]
+mod web_guard;
 use anyhow::{bail, ensure, Context, Result};
 use fs2::FileExt;
 use serde::{Deserialize, Serialize};
@@ -111,6 +117,10 @@ fn checked(cmd: &mut Command, label: &str) -> Result<Vec<u8>> {
 pub struct Settings {
     pub webroot: String,
     pub databases: Vec<String>,
+    #[serde(default)]
+    pub restore_limits: security::RestoreLimits,
+    #[serde(default)]
+    pub public_link_roots: Vec<PathBuf>,
 }
 #[derive(Serialize, Deserialize)]
 struct Credentials {
@@ -238,6 +248,7 @@ pub struct Stack {
     web: Service,
     last_health: [State; 3],
     log_maintenance: logs::Maintenance,
+    web_guard: web_guard::Guard,
     // Drop the maintenance worker before releasing exclusive runtime ownership.
     _lock: File,
 }
@@ -273,6 +284,16 @@ impl Stack {
             Settings::default()
         };
         let log_maintenance = logs::Maintenance::start(root.join("logs"));
+        let guard_root = if settings.webroot.is_empty() {
+            root.join("www/public")
+        } else {
+            PathBuf::from(&settings.webroot)
+        };
+        let web_guard = web_guard::Guard::start(
+            root.join("run/web-guard.sock"),
+            guard_root,
+            settings.public_link_roots.clone(),
+        )?;
         let stack = Self {
             root,
             settings,
@@ -294,6 +315,7 @@ impl Stack {
             },
             last_health: [State::Stopped; 3],
             log_maintenance,
+            web_guard,
         };
         let welcome = stack.root.join("www/public/index.php");
         // Rebrand only our exact shipped page; preserve any owner customizations.
@@ -303,6 +325,7 @@ impl Stack {
             }
         }
         stack.migrate_fpm_ping()?;
+        phpmyadmin::update(&stack.root)?;
         Ok(stack)
     }
     pub fn save(&self) -> Result<()> {
@@ -535,6 +558,7 @@ impl Stack {
             fs::rename(staged, self.root.join("phpmyadmin"))?;
         }
         private_dir(&self.root.join("phpmyadmin/tmp"))?;
+        phpmyadmin::update(&self.root)?;
         let secret = hex_random()?;
         write_private(&self.root.join("phpmyadmin/config.inc.php"),&format!("<?php\n$cfg['blowfish_secret'] = hex2bin('{secret}');\n$i=1;\n$cfg['Servers'][$i]['auth_type']='cookie';\n$cfg['Servers'][$i]['host']='127.0.0.1';\n$cfg['Servers'][$i]['port']='3307';\n$cfg['Servers'][$i]['AllowNoPassword']=false;\n$cfg['Servers'][$i]['AllowRoot']=false;\n$cfg['AllowArbitraryServer']=false;\n$cfg['VersionCheck']=false;\n$cfg['TempDir']='{root}/phpmyadmin/tmp';\n"))?;
         self.save()?;
@@ -572,6 +596,7 @@ impl Stack {
             );
         }
         self.settings.webroot = value.to_string();
+        self.web_guard.set_root(self.webroot());
         self.save()?;
         self.caddy_config()
     }
@@ -589,7 +614,10 @@ http://127.0.0.1:8741 {{
  respond /__dammp/health "dammp-caddy-ready" 200
  log_skip /__dammp/health
  root * "{}"
- @hidden path /.env* /.git/* /vendor/*
+ forward_auth "unix/{root}/run/web-guard.sock" {{
+  uri /__dammp/validate
+ }}
+ @hidden path_regexp hidden (?i)(^|/)(\.env[^/]*|\.git|vendor)(/|$)
  respond @hidden 404
  @uploadedPhp path_regexp uploaded (?i)^/(storage|uploads)/.*\.php
  respond @uploadedPhp 404
@@ -1120,22 +1148,28 @@ http://127.0.0.1:8742 {{
             m["site_sha256"].as_str() == Some(&hash(&folder.join("site.tar.gz"))?),
             "Site checksum mismatch"
         );
-        let name = self.import(&folder.join("database.sql"))?;
-        let destination = self.root.join(format!("recovered-sites/{name}"));
-        private_dir(&destination)?;
-        let decoder = flate2::read::GzDecoder::new(File::open(folder.join("site.tar.gz"))?);
-        let mut archive = tar::Archive::new(decoder);
-        for entry in archive.entries()? {
-            let mut entry = entry?;
-            let ty = entry.header().entry_type();
-            // Recreate only regular files/directories; never follow archived symlinks.
-            if ty.is_file() || ty.is_dir() {
-                ensure!(
-                    entry.unpack_in(&destination)?,
-                    "Unsafe archive path rejected"
-                );
-            }
+        let recovered = self.root.join("recovered-sites");
+        private_dir(&recovered)?;
+        let staging = recovered.join(format!("restore-stage-{}", stamp()));
+        ensure!(
+            !staging.exists(),
+            "Recovery staging destination already exists"
+        );
+        private_dir(&staging)?;
+        let restored: Result<String> = (|| {
+            let decoder = flate2::read::GzDecoder::new(File::open(folder.join("site.tar.gz"))?);
+            security::extract(decoder, &staging, &self.settings.restore_limits)?;
+            let name = self.import(&folder.join("database.sql"))?;
+            let destination = recovered.join(&name);
+            ensure!(!destination.exists(), "Recovery destination already exists");
+            fs::rename(&staging, destination)?;
+            Ok(name)
+        })();
+        if restored.is_err() {
+            fs::remove_dir_all(&staging)
+                .context("Restore failed; could not remove its new partial recovery folder")?;
         }
+        let name = restored?;
         self.audit("Backup restored into a fresh sandbox and private recovered-sites folder");
         Ok(name)
     }

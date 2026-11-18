@@ -30,6 +30,8 @@ done
 /usr/bin/iconutil -c icns "$task_scratch/DAMMP.iconset" -o "$task_scratch/DillonStack.icns"
 task_stage="$task_scratch/DAMMP.app"
 mkdir -p "$task_stage/Contents/MacOS" "$task_stage/Contents/Resources"
+python3 "$task_root/scripts/prepare-phpmyadmin.py"
+cp "$task_root/work/phpmyadmin-vendor.tar.gz" "$task_stage/Contents/Resources/"
 cp "$task_target/release/dammp" "$task_stage/Contents/MacOS/"
 cp "$task_root/manager/Info.plist" "$task_stage/Contents/"
 cp "$task_scratch/DillonStack.icns" "$task_stage/Contents/Resources/"

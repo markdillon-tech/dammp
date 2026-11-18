@@ -1,6 +1,7 @@
 # Local deliverables, original data, and scratch work never belong in Git.
 /outputs/
 /work/
+/components/phpmyadmin/vendor/
 **/target/
 **/.DS_Store
 *.app/

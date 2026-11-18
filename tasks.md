@@ -1,6 +1,6 @@
 # DAMMP tasks
 
-Status as of 16 November 2026. Checked items describe delivered work; unchecked items are follow-up work, not promises of current functionality.
+Status as of 17 November 2026. Checked items describe delivered work; unchecked items are follow-up work, not promises of current functionality.
 
 ## Delivered
 
@@ -23,6 +23,9 @@ Status as of 16 November 2026. Checked items describe delivered work; unchecked 
 - [x] Add source-only Git exclusions, documentation and reproducible packaging.
 
 ## Follow-up
+
+- [x] Remediate local VAPT sensitive-path exposure, private phpMyAdmin dependencies, restore budgets and restored permissions in v0.6.2.
+- [x] Add request-time canonical-target checks with Laravel public-storage support and explicit additional public mounts.
 
 - [x] Document the limited OSI/X.800 profile without claiming certification.
 - [x] Restrict SQL import execution to its new schema with temporary accounts and disabled client-shell commands.

@@ -2,6 +2,15 @@
 
 All dates use Asia/Kuala_Lumpur. Versions describe local development milestones; they were not separate historical Git commits. The first Git import captures the current source.
 
+## 0.6.2 — 2026-11-17
+
+- Deny sensitive path segments at every depth, including encoded/case variants, before serving website files.
+- Add a private request-time canonical-path guard for static files and PHP. Keep Laravel public storage working; permit intentional additional public mounts through explicit configuration. Fail closed if the guard is unavailable.
+- Add configurable restore byte/file/count/time budgets and validate/extract into private staging before SQL import. Clean up only the new staging directory on failure.
+- Normalize recovered directories to 0700 and files to 0600, preserving owner execution when archived; retain link/special-file skipping and path containment.
+- Pin and bundle compatible patched phpMyAdmin libraries independently of Homebrew. Verify the overlay checksum and replace only private vendor files while retaining configuration and sessions.
+- Retain the compact desktop layout and separate service controls.
+
 ## 0.6.1 — 2026-11-16
 
 - Install DAMMP in the main `/Applications` folder; retain private runtime storage separately and preserve one previous-release rollback copy.
