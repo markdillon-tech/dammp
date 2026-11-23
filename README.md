@@ -116,6 +116,25 @@ Backups pause the web tier and use a transactional database dump. Avoid direct d
 
 ## Validation
 
+### Recovery tests
+
+Version 0.6.3 writes new backups into reserved `.dammp-incomplete-*` staging directories. After successful dump/archive creation, checksum manifest and sync, it publishes the backup by directory rename. Ordinary failures attempt to remove only that operation's new staging directory. A killed manager leaves a clearly marked incomplete directory; startup reports it in the existing footer without deleting any previous backup. Incomplete stages cannot be restored, even if they contain a manifest. Existing verified backups remain compatible.
+
+PHP and Caddy are each resumed only when previously selected, and both are attempted even if one fails. If a verified backup completed but service recovery failed, the error includes its published path. Backup helper processes use guardians too: manager termination closes their control pipes and requests termination of their owned process groups. An explicit Start checks readiness before returning success and waits briefly for a dying guardian. A still-live unready service is preserved and reported; restarting it requires an explicit Stop first.
+
+Run the permanent isolated recovery suite while normal DAMMP services are stopped:
+
+```sh
+cargo build --manifest-path tests/recovery/Cargo.toml --locked --target-dir work/build-v063
+python3 scripts/test-recovery.py
+```
+
+The runner requires the installed checksum-pinned vendor resource and installed local components. It creates a short temporary HOME with an ownership marker, verifies its database datadir, uses generated SQL/sentinel fixtures, and compares normal database/backup content fingerprints. Tests inject a file-size limit (EFBIG/SIGXFSZ) without filling a disk; unit tests inject ENOSPC. A FIFO stalls only a new disposable archive for crash testing. Signals target only its own manager, verified descendants and test server. The suite also checks selected-state recovery, transaction rollback, a 60-second query interrupted by graceful shutdown and committed-data recovery after an owned server crash. It removes the disposable runtime after services stop; private JSON results are in ignored `work/recovery-v063/`.
+
+These checks do not reboot/sleep the Mac, fill a physical disk, establish power-loss durability or exercise every filesystem failure. Keep an independent protected backup for disk failure.
+
+### Existing validation commands
+
 Unit tests cover loopback/port restrictions, managed database-name boundaries and private-file integrity. The desktop interface has been tested manually on the owner's Mac.
 
 Additional integration commands require installed components and exclusive access to the new private stack. Close DAMMP first:

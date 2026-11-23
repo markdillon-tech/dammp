@@ -196,10 +196,10 @@ impl Desktop {
                 }
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
                     if collapsed {
-                        small(ui, "0.6.2");
+                        small(ui, "0.6.3");
                         return;
                     }
-                    small(ui, "Personal edition  ·  0.6.2");
+                    small(ui, "Personal edition  ·  0.6.3");
                     ui.add_space(12.0);
                     egui::Frame::new()
                         .fill(PANEL)

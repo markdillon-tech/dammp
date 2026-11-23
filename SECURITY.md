@@ -56,6 +56,8 @@ Not supplied and outside this single-owner profile. Owner-editable event logs ar
 
 ## Availability, event detection and recovery
 
+Version 0.6.3 publishes complete backups from reserved incomplete staging by rename after syncing their files/directories. Ordinary-failure cleanup is restricted to the current operation's new staging directory. Interrupted stages remain for owner review and cannot be restored; startup only reports them. PHP and Caddy recovery attempts are independent, and a completed backup path is retained in recovery errors. Dump/archive helpers now have guardians; manager termination requests their owned process groups to stop. Explicit Start checks readiness before accepting a live guardian as successful. These measures do not establish atomic cross-database/filesystem snapshots or physical power-loss guarantees.
+
 Implemented: exclusive manager locking, child-owning guardians, port-conflict rejection, independent controls, rollback, graceful shutdown and tested restore/restart workflows. Backup ordinary failures now attempt to recover the exact previous PHP/Caddy states; recovery failures are reported explicitly.
 
 Version 0.6.0 adds sampled readiness separately from owned-process liveness: an authenticated SQL query, a private FastCGI ping and identity-checked HTTP responses on both Caddy listeners. Probes have time/output bounds and stale results become Degraded. Diagnostic routes return fixed strings without credentials or application data and remain loopback-only. These checks do not establish continuous application health.
@@ -100,6 +102,11 @@ On 16 November 2026, all 16 unit tests passed, including bounded rotation with a
 ### Local remediation and retest — version 0.6.2
 
 On 17 November 2026, the five local finding areas were addressed: nested sensitive paths, private phpMyAdmin dependency versions, restore resource budgets, recovered-file permissions and canonical website targets. Twenty-one unit tests, 55 targeted VAPT checks, 16 compatibility checks and five release suites passed using disposable data; the self-test used a generated 20-table fixture. OSV returned zero advisory matches for the 58 pinned PHP packages. Optional dependency maintenance notices remain separate from demonstrated exploitability. The installed compact UI was checked with normal services left stopped. Before/after fingerprints confirmed unchanged normal databases, backups, generated credentials and phpMyAdmin configuration; shared Homebrew and XAMPP were not modified. Private evidence is retained in ignored outputs/work. This is not independent certification or a comprehensive native/shared-library audit.
+
+
+### Local recovery verification — version 0.6.3
+
+On 18 November 2026, 25 disposable recovery checks, 24 unit tests and five standard release suites passed. Confirmed fixes cover independent service recovery, marked incomplete backup publication, guardian-owned backup helpers and readiness-aware restart handling. Tests preserved a live unready service, interrupted a 60-second query gracefully, and checked committed/uncommitted rows after an owned server crash. File-capacity errors were bounded simulations (EFBIG/SIGXFSZ and injected ENOSPC), not a physically full disk. Sleep, reboot and physical power loss remain untested. Normal database, backup, credential and configuration content fingerprints matched before/after installation and first launch; XAMPP was untouched. The compact UI was checked with normal services stopped. Private evidence stays excluded from Git.
 
 
 ## Publication and stronger-profile decisions

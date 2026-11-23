@@ -63,6 +63,7 @@ impl Desktop {
         let root = stack.root.display().to_string();
         let webroot = stack.settings.webroot.clone();
         let versions = stack.versions();
+        let recovery_notice = stack.recovery_notice();
         let (tx, work) = mpsc::channel();
         let (send, rx) = mpsc::channel();
         thread::spawn(move || {
@@ -199,6 +200,7 @@ impl Desktop {
             state: Snapshot {
                 root,
                 versions,
+                message: recovery_notice,
                 ..Default::default()
             },
             busy: false,

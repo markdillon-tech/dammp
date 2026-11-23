@@ -2,6 +2,8 @@ use crate::health::{self, Health, State};
 use crate::logs;
 #[path = "phpmyadmin.rs"]
 mod phpmyadmin;
+#[path = "recovery.rs"]
+mod recovery;
 #[path = "security.rs"]
 mod security;
 #[path = "web_guard.rs"]
@@ -204,7 +206,15 @@ impl Service {
 pub fn service_guard(args: &[String]) -> Result<()> {
     let program = args.first().context("Missing service program")?;
     ensure!(
-        [FPM, CADDY, &format!("{DB}/mariadbd"), "/bin/sleep"].contains(&program.as_str()),
+        [
+            FPM,
+            CADDY,
+            &format!("{DB}/mariadbd"),
+            &format!("{DB}/mariadb-dump"),
+            "/usr/bin/tar",
+            "/bin/sleep"
+        ]
+        .contains(&program.as_str()),
         "Service executable is not allowed"
     );
     let mut child = Command::new(program)
@@ -238,6 +248,43 @@ pub fn service_guard(args: &[String]) -> Result<()> {
             return Ok(());
         }
     }
+}
+
+fn backup_helper(
+    command: &Command,
+    stdout: Stdio,
+    stderr: Stdio,
+) -> Result<std::process::ExitStatus> {
+    let mut guard = Command::new(std::env::current_exe()?);
+    guard
+        .arg("--service-guard")
+        .arg(command.get_program())
+        .args(command.get_args());
+    for (key, value) in command.get_envs() {
+        if let Some(value) = value {
+            guard.env(key, value);
+        } else {
+            guard.env_remove(key);
+        }
+    }
+    if let Some(dir) = command.get_current_dir() {
+        guard.current_dir(dir);
+    }
+    let mut child = guard
+        .stdin(Stdio::piped())
+        .stdout(stdout)
+        .stderr(stderr)
+        .process_group(0)
+        .spawn()?;
+    // Child::wait closes child.stdin. Hold the control pipe separately until the
+    // helper exits; manager termination closes it and asks its guardian to stop it.
+    let control = child
+        .stdin
+        .take()
+        .context("Backup helper control pipe unavailable")?;
+    let result = child.wait();
+    drop(control);
+    Ok(result?)
 }
 
 pub struct Stack {
@@ -340,8 +387,29 @@ impl Stack {
     pub fn log_retention_error(&self) -> Option<String> {
         self.log_maintenance.error()
     }
+    pub fn recovery_notice(&self) -> String {
+        recovery::notice(&self.root.join("backups"))
+    }
     pub fn statuses(&mut self) -> [bool; 3] {
         [self.db.running(), self.php.running(), self.web.running()]
+    }
+    fn readiness(&self, index: usize) -> Result<()> {
+        match index {
+            0 => health::database(self.cli().args([
+                "--connect-timeout=1",
+                "--skip-reconnect",
+                "--batch",
+                "--skip-column-names",
+                "-e",
+                "SELECT 1;",
+            ])),
+            1 => health::fpm(&self.root.join("run/php.sock")),
+            2 => {
+                health::http(8741)?;
+                health::http(8742)
+            }
+            _ => bail!("Unknown service"),
+        }
     }
     pub fn health(&mut self) -> [Health; 3] {
         let alive = self.statuses();
@@ -350,31 +418,19 @@ impl Stack {
             Health::assess(
                 alive[0],
                 wanted[0],
-                || {
-                    health::database(self.cli().args([
-                        "--connect-timeout=1",
-                        "--skip-reconnect",
-                        "--batch",
-                        "--skip-column-names",
-                        "-e",
-                        "SELECT 1;",
-                    ]))
-                },
+                || self.readiness(0),
                 "Authenticated SELECT 1 succeeded.",
             ),
             Health::assess(
                 alive[1],
                 wanted[1],
-                || health::fpm(&self.root.join("run/php.sock")),
+                || self.readiness(1),
                 "PHP-FPM answered its private FastCGI ping.",
             ),
             Health::assess(
                 alive[2],
                 wanted[2],
-                || {
-                    health::http(8741)?;
-                    health::http(8742)
-                },
+                || self.readiness(2),
                 "Both Caddy listeners answered their dedicated readiness route.",
             ),
         ];
@@ -681,7 +737,17 @@ http://127.0.0.1:8742 {{
             "Run Setup first"
         );
         if self.statuses()[index] {
-            return Ok(());
+            // Give a dead child's guardian time to acknowledge its exit. Never
+            // restart a still-live service as a side effect of Start/Start all.
+            let until = Instant::now() + Duration::from_secs(2);
+            while self.statuses()[index] {
+                match self.readiness(index) {
+                    Ok(())=>return Ok(()),
+                    Err(error) if Instant::now()>=until=>bail!("{} is running but not ready: {error:#}. Stop explicitly before restarting.",["MariaDB","PHP-FPM","Caddy"][index]),
+                    Err(_)=>{},
+                }
+                thread::sleep(Duration::from_millis(20));
+            }
         }
         match index {
             0 => self.db.wanted = true,
@@ -754,8 +820,15 @@ http://127.0.0.1:8742 {{
                             ]),
                         &self.root.join("logs/caddy.log"),
                     )?;
-                    thread::sleep(Duration::from_millis(700));
-                    ensure!(self.web.running(), "Caddy exited; inspect its log");
+                    let until = Instant::now() + Duration::from_secs(10);
+                    loop {
+                        ensure!(self.web.running(), "Caddy exited; inspect its log");
+                        if self.readiness(2).is_ok() {
+                            break;
+                        }
+                        ensure!(Instant::now() < until, "Caddy listener readiness timed out");
+                        thread::sleep(Duration::from_millis(100));
+                    }
                 }
                 _ => unreachable!(),
             }
@@ -1046,11 +1119,12 @@ http://127.0.0.1:8742 {{
     pub fn backup(&mut self, name: &str) -> Result<PathBuf> {
         Self::valid_db(name)?;
         ensure!(self.db.running(), "Start stack before backup");
-        let folder = self.root.join(format!("backups/{}-{name}", stamp()));
-        private_dir(&folder)?;
+        let id = format!("{}-{}-{name}", stamp(), &hex_random()?[..8]);
+        let transaction = recovery::BackupDir::new(&self.root.join("backups"), &id)?;
+        let folder = transaction.path().to_path_buf();
         let web_was = self.web.running();
         let php_was = self.php.running();
-        let result: Result<()> = (|| {
+        let result: Result<PathBuf> = (|| {
             self.web.stop()?;
             self.php.stop()?;
             let sql = folder.join("database.sql");
@@ -1059,22 +1133,20 @@ http://127.0.0.1:8742 {{
                 .create_new(true)
                 .mode(0o600)
                 .open(&sql)?;
-            let status = Command::new(format!("{DB}/mariadb-dump"))
-                .arg(format!(
-                    "--defaults-file={}",
-                    self.root.join("config/client.cnf").display()
-                ))
-                .args([
-                    "--single-transaction",
-                    "--routines",
-                    "--events",
-                    "--triggers",
-                    "--hex-blob",
-                    name,
-                ])
-                .stdout(Stdio::from(file))
-                .stderr(Stdio::null())
-                .status()?;
+            let mut dump = Command::new(format!("{DB}/mariadb-dump"));
+            dump.arg(format!(
+                "--defaults-file={}",
+                self.root.join("config/client.cnf").display()
+            ))
+            .args([
+                "--single-transaction",
+                "--routines",
+                "--events",
+                "--triggers",
+                "--hex-blob",
+                name,
+            ]);
+            let status = backup_helper(&dump, Stdio::from(file), Stdio::null())?;
             ensure!(
                 status.success(),
                 "Database backup failed; incomplete backup has no manifest"
@@ -1086,8 +1158,8 @@ http://127.0.0.1:8742 {{
                 .context("Invalid web root")?
                 .to_path_buf();
             let archive = folder.join("site.tar.gz");
-            let status = Command::new("/usr/bin/tar")
-                .args(["-czf"])
+            let mut tar = Command::new("/usr/bin/tar");
+            tar.args(["-czf"])
                 .arg(&archive)
                 .args([
                     "--exclude=./vendor",
@@ -1096,8 +1168,8 @@ http://127.0.0.1:8742 {{
                 ])
                 .arg("-C")
                 .arg(&site)
-                .arg(".")
-                .status()?;
+                .arg(".");
+            let status = backup_helper(&tar, Stdio::inherit(), Stdio::inherit())?;
             fs::set_permissions(&archive, fs::Permissions::from_mode(0o600))?;
             ensure!(
                 status.success(),
@@ -1108,35 +1180,39 @@ http://127.0.0.1:8742 {{
                 &folder.join("manifest.json"),
                 &serde_json::to_string_pretty(&manifest)?,
             )?;
+            let published = transaction.publish()?;
             self.audit("Backup completed with SHA256 manifest");
-            Ok(())
+            Ok(published)
         })();
-        let resumed: Result<()> = (|| {
-            if php_was {
-                self.start_service(1)?;
-            }
-            if web_was {
-                self.start_service(2)?;
-            }
-            Ok(())
-        })();
-        if let Err(error) = resumed {
-            self.audit("Backup workflow could not restore the prior web-service state");
-            return Err(error.context(if result.is_ok() {
-                "Backup completed, but service recovery failed"
-            } else {
-                "Backup failed and service recovery also failed"
-            }));
+        let resumed = recovery::resume([php_was, web_was], |index| self.start_service(index));
+        if resumed.is_err() {
+            self.audit("Backup workflow could not restore all prior service states; every selected service was attempted");
         }
-        result?;
-        Ok(folder)
+        match (result, resumed) {
+            (Ok(path), Ok(())) => Ok(path),
+            (Ok(path), Err(error)) => Err(error.context(format!(
+                "Verified backup is available at {}; service recovery failed",
+                path.display()
+            ))),
+            (Err(error), Ok(())) => Err(error),
+            (Err(backup), Err(resume)) => {
+                bail!("Backup failed: {backup:#}; service recovery also failed: {resume:#}")
+            }
+        }
     }
     pub fn restore(&mut self, folder: &Path) -> Result<String> {
+        let base = self.root.join("backups").canonicalize()?;
+        let selected = folder.canonicalize()?;
         ensure!(
-            folder
-                .canonicalize()?
-                .starts_with(self.root.join("backups").canonicalize()?),
+            selected.starts_with(&base),
             "Choose a managed backup folder"
+        );
+        ensure!(
+            !selected.strip_prefix(&base)?.components().any(|p| p
+                .as_os_str()
+                .to_string_lossy()
+                .starts_with(".dammp-incomplete-")),
+            "This backup is incomplete. Choose a published, verified backup folder."
         );
         let m: serde_json::Value =
             serde_json::from_slice(&fs::read(folder.join("manifest.json"))?)?;

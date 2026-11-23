@@ -1,6 +1,6 @@
 # DAMMP tasks
 
-Status as of 17 November 2026. Checked items describe delivered work; unchecked items are follow-up work, not promises of current functionality.
+Status as of 18 November 2026. Checked items describe delivered work; unchecked items are follow-up work, not promises of current functionality.
 
 ## Delivered
 
@@ -36,10 +36,10 @@ Status as of 17 November 2026. Checked items describe delivered work; unchecked 
 - [ ] Offer encrypted backups and test recovery on a second protected disk.
 - [ ] Generalize self-test beyond the owner's 20-table reference fixture.
 - [ ] Persist automated UI regression checks for default/minimum window sizes and revealed-password states.
-- [ ] Test guardian shutdown across sleep, reboot, long transactions and power-loss recovery.
+- [ ] Test actual sleep, reboot and power-loss recovery. Open transactions, long-running queries and owned process/server crashes are covered by v0.6.3 disposable tests.
 - [x] Show health/readiness separately from owned-process liveness during normal operation (v0.6.0); verify independent probes, failures, recovery and unexpected exits.
 - [x] Rotate named diagnostic logs at 5 MiB, retain three archives for seven days, bound Activity reads, and report maintenance failures without expanding the UI (v0.6.1).
-- [ ] Extend backup recovery tests to abrupt crashes, disk-full events and service-resume failures.
+- [x] Extend backup recovery tests to abrupt process crashes, simulated disk/file-capacity failures and service-resume failures; fix confirmed issues in v0.6.3. Physical disk exhaustion/power loss are not claimed.
 - [ ] Separate phpMyAdmin administrator privileges further from routine application access.
 - [ ] Investigate upstream maintenance notices in cross-platform accessibility dependencies.
 - [ ] Add independently verified update metadata and component-advisory links.

@@ -4,6 +4,7 @@
 /components/phpmyadmin/vendor/
 **/target/
 **/.DS_Store
+**/__pycache__/
 *.app/
 *.dmg
 *.icns

@@ -2,6 +2,15 @@
 
 All dates use Asia/Kuala_Lumpur. Versions describe local development milestones; they were not separate historical Git commits. The first Git import captures the current source.
 
+## 0.6.3 — 2026-11-18
+
+- Recover PHP and Caddy independently after backups, preserving mixed selected states and reporting all resume errors. A completed backup's location remains available when service recovery fails.
+- Publish verified backups by renaming a private incomplete staging folder only after file/directory sync. Remove only an operation's new partial staging on ordinary failure; reject interrupted stages during restore and show a read-only startup notice for review.
+- Supervise database-dump and archive helpers with guardian control pipes so manager termination requests helper-process-group shutdown.
+- Require readiness before treating a repeated Start as successful; wait for a dying guardian without silently restarting a still-live unready service.
+- Add reusable disposable recovery tests covering occupied ports, capacity failures, interrupted archives, open transactions, a long-running query and owned-server crash recovery.
+- Keep the native layout compact; normal data, existing backups and XAMPP remain separate.
+
 ## 0.6.2 — 2026-11-17
 
 - Deny sensitive path segments at every depth, including encoded/case variants, before serving website files.
