@@ -1,6 +1,6 @@
 # DAMMP tasks
 
-Status as of 18 November 2026. Checked items describe delivered work; unchecked items are follow-up work, not promises of current functionality.
+Status as of 2 December 2026. Checked items describe delivered work; unchecked items are follow-up work, not promises of current functionality.
 
 ## Delivered
 
@@ -34,8 +34,9 @@ Status as of 18 November 2026. Checked items describe delivered work; unchecked 
 
 - [ ] Store generated secrets in macOS Keychain with a tested migration/rollback path.
 - [ ] Offer encrypted backups and test recovery on a second protected disk.
-- [ ] Generalize self-test beyond the owner's 20-table reference fixture.
-- [ ] Persist automated UI regression checks for default/minimum window sizes and revealed-password states.
+- [x] Generalize self-test beyond the owner's 20-table reference fixture with seven generated, disposable table/data cases and restart checks (v0.6.4); preserve supplied-file mode without a fixed table count.
+- [x] Persist automated UI regression checks for default/minimum window sizes and revealed-password states: 240 actual-renderer cases, navigation/password clicks and a clipping negative control (v0.6.4).
+- [ ] Extend generated fixtures to stored routines, triggers, events and views; verify definition ownership and references after separate restore.
 - [ ] Test actual sleep, reboot and power-loss recovery. Open transactions, long-running queries and owned process/server crashes are covered by v0.6.3 disposable tests.
 - [x] Show health/readiness separately from owned-process liveness during normal operation (v0.6.0); verify independent probes, failures, recovery and unexpected exits.
 - [x] Rotate named diagnostic logs at 5 MiB, retain three archives for seven days, bound Activity reads, and report maintenance failures without expanding the UI (v0.6.1).
@@ -51,3 +52,5 @@ Status as of 18 November 2026. Checked items describe delivered work; unchecked 
 - Home Inventory application changes, dependency remediation or migration.
 - Deleting, upgrading, retiring or modifying the original XAMPP installation.
 - Public network hosting, redistribution, subscriptions or paid services.
+
+Public distribution is a future consideration, not part of v0.6.4. Define packaging, licensing/dependency notices, signing/notarization, update trust and support boundaries before starting that work.

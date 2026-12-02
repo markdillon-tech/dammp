@@ -196,10 +196,10 @@ impl Desktop {
                 }
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
                     if collapsed {
-                        small(ui, "0.6.3");
+                        small(ui, "0.6.4");
                         return;
                     }
-                    small(ui, "Personal edition  ·  0.6.3");
+                    small(ui, "Personal edition  ·  0.6.4");
                     ui.add_space(12.0);
                     egui::Frame::new()
                         .fill(PANEL)
@@ -210,6 +210,8 @@ impl Desktop {
                             small(ui, "Private. Local. Yours.");
                         });
                 });
+                #[cfg(test)]
+                crate::ui_tests::capture(ui, "navigation", ui.min_rect(), ui.clip_rect());
             });
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(BG).inner_margin(16))
@@ -229,18 +231,25 @@ impl Desktop {
                 ui.add_space(8.0);
                 let footer = ui.max_rect().bottom() - 42.0;
                 let content_height = (footer - ui.cursor().top() - 10.0).max(200.0);
-                ui.add_enabled_ui(!self.busy, |ui| match self.tab {
+                let _content = ui.add_enabled_ui(!self.busy, |ui| match self.tab {
                     0 => self.overview(ui),
                     1 => self.databases(ui),
                     2 => self.sites(ui),
                     3 => self.activity(ui, content_height),
                     _ => self.settings(ui),
                 });
+                #[cfg(test)]
+                crate::ui_tests::capture(
+                    ui,
+                    "content",
+                    _content.response.rect,
+                    ui.max_rect().intersect(ui.clip_rect()),
+                );
                 let y = ui.cursor().top().max(footer);
                 ui.add_space((y - ui.cursor().top()).max(0.0));
                 ui.separator();
                 ui.add_space(5.0);
-                ui.horizontal(|ui| {
+                let _status = ui.horizontal(|ui| {
                     if self.busy {
                         ui.spinner();
                     } else {
@@ -267,6 +276,13 @@ impl Desktop {
                     ui.add(egui::Label::new(R::new(message).size(13.0).color(MUTED)).truncate())
                         .on_hover_text(message);
                 });
+                #[cfg(test)]
+                crate::ui_tests::capture(
+                    ui,
+                    "footer",
+                    _status.response.rect,
+                    ui.max_rect().intersect(ui.clip_rect()),
+                );
             });
     }
     fn overview(&mut self, ui: &mut egui::Ui) {

@@ -116,6 +116,22 @@ Backups pause the web tier and use a transactional database dump. Avoid direct d
 
 ## Validation
 
+### Generated self-tests and compact UI checks (v0.6.4)
+
+Stop normal DAMMP services first. The runner refuses occupied service ports; it never stops normal services. No owner's SQL backup is needed:
+
+```sh
+cargo build --manifest-path manager/Cargo.toml --release --locked --target-dir work/build-v064
+python3 scripts/test-self.py --release-suites
+cargo test --manifest-path manager/Cargo.toml --locked --target-dir work/build-v064
+```
+
+The generated `self-test` requires the runner's marked temporary HOME before constructing a runtime. Seven fixtures cover an empty schema, an empty table, Unicode/NULL/empty text, binary and 1 MiB values, foreign keys and indexes, generated columns, and commit/rollback. Each checks import, backup, a separate restore, schema/data fingerprints, source preservation and recovered-site contents; every restored fixture is checked again after restart. The runner also compares normal database, backup, credential and configuration content fingerprints, checks test shutdown and removes only its marked disposable HOME. Private results remain in ignored `work/testing-v064/`. `--release-suites` additionally runs a generated three-table supplied-file compatibility test, HTTP boundaries, health, control, security and guardian crash checks.
+
+Three automated UI tests exercise the actual egui renderer without a service worker. The layout matrix covers 240 cases: both 900 × 460 and 860 × 460 windows, expanded/collapsed navigation, all five screens, stopped/ready/degraded/busy/mixed service states and hidden/revealed generated passwords. It checks content/footer bounds with long paths, a long selected database name, update notices and populated Activity. Separate tests click navigation/password controls and confirm a deliberately undersized window is detected as clipped. Activity retains its intentional internal log scrolling. These are logical-size geometry and interaction checks, not native screenshots, macOS dialogs, accessibility certification or coverage of every display/font setting.
+
+Stored routines, triggers, events and views need dedicated fixtures before claiming broad database-object compatibility. Sleep, reboot, physical power loss, encrypted backups and public distribution are separate follow-up work.
+
 ### Recovery tests
 
 Version 0.6.3 writes new backups into reserved `.dammp-incomplete-*` staging directories. After successful dump/archive creation, checksum manifest and sync, it publishes the backup by directory rename. Ordinary failures attempt to remove only that operation's new staging directory. A killed manager leaves a clearly marked incomplete directory; startup reports it in the existing footer without deleting any previous backup. Incomplete stages cannot be restored, even if they contain a manifest. Existing verified backups remain compatible.
@@ -146,7 +162,7 @@ cargo run --manifest-path manager/Cargo.toml --locked -- crash-test
 cargo run --manifest-path manager/Cargo.toml --locked -- self-test /absolute/path/to/trusted.sql
 ```
 
-`control-test` verifies independent and mixed service states, repeat actions, occupied-port handling and rollback. `crash-test` deliberately terminates its own test manager and checks guardian cleanup. `self-test` creates new sandboxes, imports the owner's reference dump, checks all 20 expected tables, compares complete schema/data dump fingerprints after restore, checks HTTP boundaries and verifies restart. It is a reference-fixture test, not a general validator for arbitrary schemas; the SQL fixture is never committed.
+`control-test` verifies independent and mixed service states, repeat actions, occupied-port handling and rollback. `crash-test` deliberately terminates its own test manager and checks guardian cleanup. The optional `self-test /absolute/path/to/trusted.sql` mode remains available: it creates new sandboxes, records the actual imported table/view count, compares schema/data dump fingerprints after restore, checks HTTP boundaries and verifies restart. It no longer assumes 20 tables. It is not a general validator for arbitrary schemas; supplied SQL is never committed. Prefer the isolated generated runner above for routine regression testing.
 
 See [tasks.md](tasks.md) for remaining work and [changelog.md](changelog.md) for the release history.
 

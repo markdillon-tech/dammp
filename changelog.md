@@ -2,6 +2,13 @@
 
 All dates use Asia/Kuala_Lumpur. Versions describe local development milestones; they were not separate historical Git commits. The first Git import captures the current source.
 
+## 0.6.4 — 2026-12-02
+
+- Add a marked, disposable generated self-test runner with seven table/data fixtures, separate backup/restore and recovered-file verification, source preservation and restart checks. Preserve normal database/backup/credential/configuration contents and refuse occupied ports.
+- Retain supplied-SQL self-test mode while replacing the fixed 20-table assumption with the actual imported count; cover compatibility with a generated three-table fixture.
+- Add 240 automated compact UI layout cases using the real renderer, navigation/password click checks and a deliberately clipped-window negative control. Use generated credentials and no service worker.
+- Keep all existing service controls and the compact interface. Database-object expansion, sleep/reboot/power-loss tests and public distribution remain follow-up work.
+
 ## 0.6.3 — 2026-11-18
 
 - Recover PHP and Caddy independently after backups, preserving mixed selected states and reporting all resume errors. A completed backup's location remains available when service recovery fails.

@@ -1,7 +1,10 @@
 mod core;
 mod health;
 mod logs;
+mod self_test;
 mod ui;
+#[cfg(test)]
+mod ui_tests;
 use anyhow::{ensure, Result};
 use core::Stack;
 use eframe::egui;
@@ -344,10 +347,7 @@ fn integration(stack: &mut Stack, path: &str) -> Result<()> {
     let source_hash = core::hash(&PathBuf::from(path))?;
     let name = stack.import(&PathBuf::from(path))?;
     let count = stack.counts(&name)?;
-    ensure!(
-        count.trim() == "20",
-        "Expected 20 tables from supplied dump"
-    );
+    let table_count: usize = count.trim().parse()?;
     let fingerprint = stack.fingerprint(&name)?;
     let backup = stack.backup(&name)?;
     let restored = stack.restore(&backup)?;
@@ -375,7 +375,7 @@ fn integration(stack: &mut Stack, path: &str) -> Result<()> {
         "Foreign listener was affected"
     );
     drop(conflict);
-    let report = serde_json::json!({"sql_source_sha256":source_hash,"database":name,"restored_database":restored,"table_count":20,"schema_data_sha256":fingerprint,"backup":backup,"versions":versions,"result":"PASS: HTTP/PHP/phpMyAdmin, hidden-file denial, import, full schema/data fingerprint, backup, restore, restart and port-conflict isolation"});
+    let report = serde_json::json!({"sql_source_sha256":source_hash,"database":name,"restored_database":restored,"table_count":table_count,"schema_data_sha256":fingerprint,"backup":backup,"versions":versions,"result":"PASS: HTTP/PHP/phpMyAdmin, hidden-file denial, import, full schema/data fingerprint, backup, restore, restart and port-conflict isolation"});
     let p = stack.root.join("integration-result.json");
     core::write_private(&p, &serde_json::to_string_pretty(&report)?)?;
     println!("{}", serde_json::to_string_pretty(&report)?);
@@ -388,6 +388,9 @@ fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().collect();
     if args.get(1).is_some_and(|v| v == "--service-guard") {
         return core::service_guard(&args[2..]);
+    }
+    if args.get(1).is_some_and(|v| v == "self-test") && args.len() == 2 {
+        return self_test::run();
     }
     if args.get(1).is_some_and(|v| v == "crash-test") {
         let mut child = std::process::Command::new(std::env::current_exe()?)
