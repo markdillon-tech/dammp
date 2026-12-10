@@ -10,7 +10,7 @@ Status as of 2 December 2026. Checked items describe delivered work; unchecked i
 - [x] Use private configuration/data directories and loopback-only bindings.
 - [x] Implement independent and whole-stack start/stop/status controls.
 - [x] Handle port conflicts, repeated actions, rollback and guardian cleanup.
-- [x] Add Laravel public-directory routing and exclude legacy XAMPP paths.
+- [x] Add Laravel public-directory routing.
 - [x] Provide cookie-authenticated phpMyAdmin and private administrator credentials.
 - [x] Implement trusted-SQL import into fresh sandboxes.
 - [x] Implement database/site backups, checksum verification and separate restore destinations.
@@ -45,12 +45,16 @@ Status as of 2 December 2026. Checked items describe delivered work; unchecked i
 - [ ] Investigate upstream maintenance notices in cross-platform accessibility dependencies.
 - [ ] Add independently verified update metadata and component-advisory links.
 - [ ] Test minimum macOS support before claiming compatibility below the validated host.
-- [ ] Support multiple named sites without touching legacy XAMPP projects.
+- [ ] Support multiple named sites.
 
 ## Explicitly outside current scope
 
 - Home Inventory application changes, dependency remediation or migration.
-- Deleting, upgrading, retiring or modifying the original XAMPP installation.
 - Public network hosting, redistribution, subscriptions or paid services.
 
-Public distribution is a future consideration, not part of v0.6.4. Define packaging, licensing/dependency notices, signing/notarization, update trust and support boundaries before starting that work.
+## Preparing the source repository
+
+- [x] Add contributor guidance, a private security reporting route, third-party component references and automated source checks.
+- [x] Confirm the DAMMP source license (MIT) and copyright holder (Mark Dillon).
+- [ ] Verify the hosted workflow and review GitHub branches, tags, commit identities, Actions logs and uploaded assets before changing visibility.
+- [ ] Review bundle notices, signing, notarization and update trust before distributing a downloadable app.

@@ -1,6 +1,12 @@
 # Security policy and OSI/X.800 review
 
-Reviewed: 14 November 2026. Scope: the owner's private macOS development stack. On that date the owner accepted the documented limits for private, local-only use and authorized publication of source and documentation to the specified GitHub repository. Credentials, databases and backups remain excluded.
+## Report a vulnerability
+
+Use [GitHub private vulnerability reporting](https://github.com/markdillon-tech/dammp/security/advisories/new) when enabled. If the option is unavailable, contact the maintainer privately or ask for a private contact channel through a general issue without including vulnerability details. Include the version, affected component, impact and a sanitized description. Use generated data and remove credentials, database contents and private paths from attachments.
+
+## Scope
+
+The security profile covers single-user local development on macOS. The most recent validation is recorded below.
 
 ## Assurance statement
 
@@ -15,7 +21,6 @@ DAMMP therefore must not be described as “OSI certified” or unconditionally 
 - SQL imports must be confined by database privileges to a fresh sandbox, not merely by a text filter.
 - Restore must preserve active files and existing databases, verify backup checksums, and recover files into a fresh destination.
 - Manage owned children only, handle port conflicts and ordinary failures safely, and request graceful database shutdown.
-- Keep the original XAMPP installation and Home Inventory application outside the mutation scope.
 - Public hosting, multi-user security, regulatory assurance and evidentiary transaction processing are outside this profile.
 
 ## Authentication
@@ -85,28 +90,28 @@ These are targeted local checks, not a comprehensive independent penetration tes
 
 ### Local verification result — version 0.5.1
 
-On the review date, four unit tests passed, including the symlink/private-file checks. Security-test passed actual loopback-listener inspection, cross-schema write denial, system-table read denial, local client-shell denial, temporary-account cleanup and failed-backup service recovery. Control-test and crash-test passed. The owner's 20-table reference import/restore retained the same complete schema/data fingerprint after restore and restart. HTTP checks also denied uppercase variants of sensitive .env and phpMyAdmin configuration paths. The tests used the separate DAMMP runtime and did not change XAMPP.
+On the review date, four unit tests passed, including the symlink/private-file checks. Security-test passed actual loopback-listener inspection, cross-schema write denial, system-table read denial, local client-shell denial, temporary-account cleanup and failed-backup service recovery. Control-test and crash-test passed. The owner's 20-table reference import/restore retained the same complete schema/data fingerprint after restore and restart. HTTP checks also denied uppercase variants of sensitive .env and phpMyAdmin configuration paths. The tests used the separate DAMMP runtime.
 
 These results establish the tested controls for the stated profile. They do not establish encryption, authenticated provenance, non-repudiation, or protection from a compromised owner account.
 
 ### Local verification result — version 0.6.0
 
-On 15 November 2026, all 11 unit tests passed. Health-test passed independent readiness, live-but-failing probes for all three services, recovery, unexpected exits and intentional stops. Control-test, security-test and crash-test passed again. The installed desktop build showed Starting then Ready, retained independent readiness when PHP was stopped, and disabled dependent shortcuts. Overview, Databases, Sites and Settings fit the 900 × 460 content window without page scrolling. All DAMMP services were stopped after verification; XAMPP was outside the test scope and untouched.
+On 15 November 2026, all 11 unit tests passed. Health-test passed independent readiness, live-but-failing probes for all three services, recovery, unexpected exits and intentional stops. Control-test, security-test and crash-test passed again. The installed desktop build showed Starting then Ready, retained independent readiness when PHP was stopped, and disabled dependent shortcuts. Overview, Databases, Sites and Settings fit the 900 × 460 content window without page scrolling. All DAMMP services were stopped after verification;
 
 ### Local verification result — version 0.6.1
 
-On 16 November 2026, all 16 unit tests passed, including bounded rotation with an open append descriptor, archive count/age limits, compressed request archive reading, rejection of linked targets, preservation of active data on archive-creation failure, and maintenance error/recovery while the manager thread does no work. Health-test, control-test, security-test and crash-test passed against DAMMP's separate runtime. The installed, locally signed bundle was checked at default and minimum widths: Activity's folder button and retention note remain visible, with scrolling confined to log content. DAMMP services were stopped after verification; XAMPP was untouched.
+On 16 November 2026, all 16 unit tests passed, including bounded rotation with an open append descriptor, archive count/age limits, compressed request archive reading, rejection of linked targets, preservation of active data on archive-creation failure, and maintenance error/recovery while the manager thread does no work. Health-test, control-test, security-test and crash-test passed against DAMMP's separate runtime. The installed, locally signed bundle was checked at default and minimum widths: Activity's folder button and retention note remain visible, with scrolling confined to log content. DAMMP services were stopped after verification;
 
 
 
 ### Local remediation and retest — version 0.6.2
 
-On 17 November 2026, the five local finding areas were addressed: nested sensitive paths, private phpMyAdmin dependency versions, restore resource budgets, recovered-file permissions and canonical website targets. Twenty-one unit tests, 55 targeted VAPT checks, 16 compatibility checks and five release suites passed using disposable data; the self-test used a generated 20-table fixture. OSV returned zero advisory matches for the 58 pinned PHP packages. Optional dependency maintenance notices remain separate from demonstrated exploitability. The installed compact UI was checked with normal services left stopped. Before/after fingerprints confirmed unchanged normal databases, backups, generated credentials and phpMyAdmin configuration; shared Homebrew and XAMPP were not modified. Private evidence is retained in ignored outputs/work. This is not independent certification or a comprehensive native/shared-library audit.
+On 17 November 2026, the five local finding areas were addressed: nested sensitive paths, private phpMyAdmin dependency versions, restore resource budgets, recovered-file permissions and canonical website targets. Twenty-one unit tests, 55 targeted VAPT checks, 16 compatibility checks and five release suites passed using disposable data; the self-test used a generated 20-table fixture. OSV returned zero advisory matches for the 58 pinned PHP packages. Optional dependency maintenance notices remain separate from demonstrated exploitability. The installed compact UI was checked with normal services left stopped. Before/after fingerprints confirmed unchanged normal databases, backups, generated credentials and phpMyAdmin configuration; shared Homebrew were not modified. Private evidence is retained in ignored outputs/work. This is not independent certification or a comprehensive native/shared-library audit.
 
 
 ### Local recovery verification — version 0.6.3
 
-On 18 November 2026, 25 disposable recovery checks, 24 unit tests and five standard release suites passed. Confirmed fixes cover independent service recovery, marked incomplete backup publication, guardian-owned backup helpers and readiness-aware restart handling. Tests preserved a live unready service, interrupted a 60-second query gracefully, and checked committed/uncommitted rows after an owned server crash. File-capacity errors were bounded simulations (EFBIG/SIGXFSZ and injected ENOSPC), not a physically full disk. Sleep, reboot and physical power loss remain untested. Normal database, backup, credential and configuration content fingerprints matched before/after installation and first launch; XAMPP was untouched. The compact UI was checked with normal services stopped. Private evidence stays excluded from Git.
+On 18 November 2026, 25 disposable recovery checks, 24 unit tests and five standard release suites passed. Confirmed fixes cover independent service recovery, marked incomplete backup publication, guardian-owned backup helpers and readiness-aware restart handling. Tests preserved a live unready service, interrupted a 60-second query gracefully, and checked committed/uncommitted rows after an owned server crash. File-capacity errors were bounded simulations (EFBIG/SIGXFSZ and injected ENOSPC), not a physically full disk. Sleep, reboot and physical power loss remain untested. Normal database, backup, credential and configuration content fingerprints matched before/after installation and first launch; The compact UI was checked with normal services stopped. Private evidence stays excluded from Git.
 
 
 ### Generated and UI regression verification — version 0.6.4

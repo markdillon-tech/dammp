@@ -1,8 +1,16 @@
 # DAMMP
 
-A private, local development-stack manager for an Apple-silicon Mac. Built in Rust with a compact native desktop interface. PHP-FPM, MariaDB, Caddy and phpMyAdmin remain separate, independently maintained components.
+An experimental local development stack manager for Apple silicon Macs. Built in Rust with a compact native desktop interface. PHP-FPM, MariaDB, Caddy and phpMyAdmin remain separate, independently maintained components.
 
-This repository contains source and documentation only. Databases, SQL exports, credentials, backups, application bundles and build output are excluded. DAMMP is intended for its owner's Mac, not public hosting or distribution.
+This repository contains source and documentation only. Databases, SQL exports, credentials, backups, application bundles and build output are excluded. DAMMP is designed for single-user development on loopback. Setup uses Homebrew and a source build. Support is best effort on the tested macOS configuration.
+
+See [contributing and verification](CONTRIBUTING.md) and [security reporting](SECURITY.md). DAMMP’s source is licensed under the [MIT License](LICENSE). [Third-party components](THIRD_PARTY_NOTICES.md) retain their own license terms.
+
+## Why DAMMP exists
+
+DAMMP started as a personal tool for developing PHP and Laravel apps on an Apple silicon Mac. The goal was to make everyday work simple: open one compact window, start the services a project needs, and see which ones are ready.
+
+Database changes were another reason to build it. DAMMP imports and restores into separate databases so you can try a change or verify a backup while keeping your working database in place.
 
 ## What it does
 
@@ -24,6 +32,7 @@ The compact Overview, Databases, Sites and Settings pages fit without page scrol
 - Apple-silicon macOS. The installed build is validated on the owner's macOS 26.7.1; earlier macOS versions have not been acceptance-tested.
 - Homebrew under `/opt/homebrew`.
 - Rust and Cargo for building; Xcode Command Line Tools for packaging the icon and app bundle.
+- Python 3 and Composer to prepare the runtime dependency bundle.
 - No subscription or paid service is required.
 
 Install the components:
@@ -38,9 +47,17 @@ Validated runtime versions for this release are PHP 8.5.12, MariaDB 11.8.9, Cadd
 
 ## Build and run
 
+To compile the manager and run its automated tests, use the locked Rust build. These checks require no local stack services:
+
+```sh
+cargo test --manifest-path manager/Cargo.toml --locked
+cargo build --manifest-path manager/Cargo.toml --release --locked
+```
+
+To launch the desktop app with the runtime components installed, prepare its PHP dependency bundle first:
+
 ```sh
 python3 scripts/prepare-phpmyadmin.py
-cargo test --manifest-path manager/Cargo.toml --locked
 cargo run --manifest-path manager/Cargo.toml --locked
 ```
 
@@ -60,13 +77,13 @@ The bundle appears at `outputs/DAMMP.app`. To install it in the main `/Applicati
 
 This uses ad-hoc local signing. The app is not notarized for distribution. Previous output/install bundles are moved to ignored `work/` recovery folders when replaced.
 
-Packaging also requires Composer and runs `scripts/prepare-phpmyadmin.py`. It installs the reviewed `components/phpmyadmin/composer.lock` with plugins/scripts disabled and verifies the deterministic compressed vendor bundle against its tracked SHA256. Only the compressed bundle is added to the app; vendor sources and build caches are ignored. Set `COMPOSER_BIN` if Composer is outside PATH. Dependencies are pinned for the phpMyAdmin 5.2.3 application; a different base version requires review. At startup DAMMP migrates only its private vendor directory, preserving phpMyAdmin configuration, cookie secret and session/temp files. Shared Homebrew and XAMPP files are not updated.
+Packaging also requires Composer and runs `scripts/prepare-phpmyadmin.py`. It installs the reviewed `components/phpmyadmin/composer.lock` with plugins/scripts disabled and verifies the deterministic compressed vendor bundle against its tracked SHA256. Only the compressed bundle is added to the app; vendor sources and build caches are ignored. Set `COMPOSER_BIN` if Composer is outside PATH. Dependencies are pinned for the phpMyAdmin 5.2.3 application; a different base version requires review. At startup DAMMP migrates only its private vendor directory, preserving phpMyAdmin configuration, cookie secret and session/temp files. Shared Homebrew files are not updated.
 
 ## Use
 
 - **Overview:** compact service rows, versions, Start/Stop controls and browser shortcuts. Other services remain unchanged when one is stopped. Caddy needs PHP-FPM for PHP pages; phpMyAdmin additionally needs MariaDB.
 - **Databases:** choose a trusted `.sql` file, select a managed database for backup, or select a DAMMP backup folder for restore. Database actions require MariaDB.
-- **Sites:** choose a separate project's `public` folder. Stop PHP and Caddy before saving. A blank path uses the welcome page. `/Applications/XAMPP` paths are intentionally excluded.
+- **Sites:** choose a separate project's `public` folder. Stop PHP and Caddy before saving. A blank path uses the welcome page.
 - **Activity:** select a service log. Logs can contain request details.
 - **Settings:** inspect/refresh versions, check the cached update catalog, reveal/copy the existing local administrator password, open data storage or repair configuration while stopped.
 
@@ -98,7 +115,7 @@ Activity reads bounded tails (up to 80 lines from the current and latest archive
 - PHP-FPM: private Unix socket
 - Runtime: `~/Library/Application Support/Dillon Local Stack`
 
-The legacy runtime directory name is intentional: renaming the app to DAMMP did not move databases or credentials. The original XAMPP installation is separate and remains untouched. Home Inventory application migration is outside this project's completed scope.
+The legacy runtime directory name is intentional: renaming the app to DAMMP did not move databases or credentials.
 
 ## Security and recovery boundaries
 

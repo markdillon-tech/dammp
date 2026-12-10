@@ -16,7 +16,7 @@ All dates use Asia/Kuala_Lumpur. Versions describe local development milestones;
 - Supervise database-dump and archive helpers with guardian control pipes so manager termination requests helper-process-group shutdown.
 - Require readiness before treating a repeated Start as successful; wait for a dying guardian without silently restarting a still-live unready service.
 - Add reusable disposable recovery tests covering occupied ports, capacity failures, interrupted archives, open transactions, a long-running query and owned-server crash recovery.
-- Keep the native layout compact; normal data, existing backups and XAMPP remain separate.
+- Keep the native layout compact.
 
 ## 0.6.2 — 2026-11-17
 

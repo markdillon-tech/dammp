@@ -3,6 +3,7 @@ name = "dammp"
 version = "0.6.4"
 edition = "2021"
 publish = false
+license = "MIT"
 
 [dependencies]
 anyhow = "1"
