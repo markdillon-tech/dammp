@@ -12,4 +12,4 @@ cargo build --manifest-path manager/Cargo.toml --release --locked
 
 After staging the intended files, run `python3 scripts/check-source.py`. Before publishing, also run `python3 scripts/check-source.py --history` and review commit identities, GitHub branches, tags, Actions logs and any uploaded assets. Keep credentials, real data, backups and private diagnostics out of commits and issue reports.
 
-For changes to database or service behavior, use the disposable integration workflow in [README.md](README.md).
+For changes to database or service behavior, use the disposable integration workflow in the [user guide](docs/guide.md#validation).
