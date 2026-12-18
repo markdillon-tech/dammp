@@ -1,6 +1,6 @@
 # DAMMP tasks
 
-Status as of 2 December 2026. Checked items describe delivered work; unchecked items are follow-up work, not promises of current functionality.
+Status as of 16 December 2026. Checked items describe delivered work; unchecked items are follow-up work, not promises of current functionality.
 
 ## Delivered
 
@@ -56,5 +56,6 @@ Status as of 2 December 2026. Checked items describe delivered work; unchecked i
 
 - [x] Add contributor guidance, a private security reporting route, third-party component references and automated source checks.
 - [x] Confirm the DAMMP source license (MIT) and copyright holder (Mark Dillon).
-- [ ] Verify the hosted workflow and review GitHub branches, tags, commit identities, Actions logs and uploaded assets before changing visibility.
+- [x] Verify the hosted workflow and review GitHub branches, tags, commit identities, Actions logs and uploaded assets (16 December 2026). The rewritten main passed source checks; the release and tag remain intact; no Actions or release assets are uploaded; the repository remains private.
+- [ ] Resolve or explicitly accept residual identity exposure before changing visibility: GitHub still serves at least one pre-rewrite commit by its old ID, even though no branch or tag points to it.
 - [ ] Review bundle notices, signing, notarization and update trust before distributing a downloadable app.
