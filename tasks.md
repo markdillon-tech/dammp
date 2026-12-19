@@ -1,6 +1,6 @@
 # DAMMP tasks
 
-Status as of 16 December 2026. Checked items describe delivered work; unchecked items are follow-up work, not promises of current functionality.
+Status as of 20 December 2026. Checked items describe delivered work; unchecked items are follow-up work, not promises of current functionality.
 
 ## Delivered
 
@@ -50,12 +50,20 @@ Status as of 16 December 2026. Checked items describe delivered work; unchecked 
 ## Explicitly outside current scope
 
 - Home Inventory application changes, dependency remediation or migration.
-- Public network hosting, redistribution, subscriptions or paid services.
+- Public network hosting, subscriptions or paid services.
 
-## Preparing the source repository
+## Source repository
 
 - [x] Add contributor guidance, a private security reporting route, third-party component references and automated source checks.
 - [x] Confirm the DAMMP source license (MIT) and copyright holder (Mark Dillon).
-- [x] Verify the hosted workflow and review GitHub branches, tags, commit identities, Actions logs and uploaded assets (16 December 2026). The rewritten main passed source checks; the release and tag remain intact; no Actions or release assets are uploaded; the repository remains private.
-- [ ] Resolve or explicitly accept residual identity exposure before changing visibility: GitHub still serves at least one pre-rewrite commit by its old ID, even though no branch or tag points to it.
-- [ ] Review bundle notices, signing, notarization and update trust before distributing a downloadable app.
+- [x] Verify the hosted workflow and review GitHub branches, tags, commit identities, Actions logs and uploaded assets before publication.
+- [x] Publish a clean source repository at `markdillon-tech/dammp`, retaining the original as private `dammp-private-archive`. The public repository has 11 noreply-attributed commits, a passing source-check run and a source-only v0.6.4 pre-release without uploaded assets. Anonymous checks found no pre-rewrite commit at the old ID in the public repository and could not access the private archive.
+
+## Downloadable macOS app
+
+- [ ] Choose the first download model: a smaller Apple silicon app with documented Homebrew runtime prerequisites, or a larger bundle/installer that includes the runtime components. The current `.app` includes the manager and phpMyAdmin vendor overlay but relies on external PHP, MariaDB, Caddy and phpMyAdmin installations.
+- [ ] Inventory the exact distributed files and linked dependencies; provide applicable third-party notices and meet license and source-distribution obligations for the chosen package.
+- [ ] Obtain a Developer ID Application signing identity, sign the app and any bundled executable code with hardened runtime and a secure timestamp, and verify the signatures. The current package script uses ad-hoc signing for local use.
+- [ ] Notarize the final download with Apple's notary service, staple the ticket, and verify Gatekeeper acceptance on a clean Apple silicon Mac.
+- [ ] Test fresh install, first-run setup, service controls, compact UI, database import/backup/restore, upgrade and rollback with disposable data; confirm existing user runtime data is preserved. Validate the stated macOS minimum version.
+- [ ] Review download-specific security defaults, update trust and component advisory handling; publish a versioned package with checksums, requirements and release notes only after these checks pass.
